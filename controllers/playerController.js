@@ -213,7 +213,7 @@ const getPlayerDashboard = async (req, res) => {
     const currentTeamsResult = await query(
       `SELECT DISTINCT t.id, t.name, t.captain_name, tournament.name as tournament_name, 
               tournament.id as tournament_id, tournament.status as tournament_status,
-              tp.role, tp.joined_date
+              tp.role, tp.joined_date, tournament.start_date
        FROM teams t
        JOIN team_players tp ON t.id = tp.team_id
        JOIN tournaments tournament ON tp.tournament_id = tournament.id
