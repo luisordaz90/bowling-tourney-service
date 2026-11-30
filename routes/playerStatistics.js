@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const authorize = require('../middleware/authorize');
 const { updatePlayerStatistics } = require('../controllers/statisticsController');
 
 const deprecate = (replacement) => (req, res, next) => {
@@ -10,6 +11,6 @@ const deprecate = (replacement) => (req, res, next) => {
   next();
 };
 
-router.put('/:playerId/:tournamentId', deprecate('/statistics/players/:playerId'), updatePlayerStatistics);
+router.put('/:playerId/:tournamentId', deprecate('/statistics/players/:playerId'), authorize('statistics:update'), updatePlayerStatistics);
 
 module.exports = router;

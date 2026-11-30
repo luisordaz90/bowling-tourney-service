@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const authorize = require('../middleware/authorize');
 const {
     getPlayersMatchScore,
     addTeamScoreInMatch,
@@ -20,8 +21,8 @@ const deprecate = (replacement) => (req, res, next) => {
 router.get('/:matchId/player-scores', getPlayersMatchScore);
 
 // Manual team-score endpoints — deprecated, auto-calculation handles this
-router.post('/:matchId/team-scores', deprecate('/scores'), addTeamScoreInMatch);
+router.post('/:matchId/team-scores', deprecate('/scores'), authorize('match:update'), addTeamScoreInMatch);
 router.get('/:matchId/team-scores', getTeamsScoreInMatch);
-router.post('/:matchId/team-scores/calculate', deprecate('/scores'), calculateTeamScoreInMatch);
+router.post('/:matchId/team-scores/calculate', deprecate('/scores'), authorize('match:update'), calculateTeamScoreInMatch);
 
 module.exports = router;

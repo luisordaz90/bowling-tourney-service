@@ -13,23 +13,7 @@ afterAll(async () => {
   await closePool();
 });
 
-const KNOWN_GAPS = {
-  // KAN-13: team routes and legacy (deprecated) routes
-  'POST /api/tournaments/{tournamentId}/matches': 'KAN-13',
-  'POST /api/tournaments/{tournamentId}/teams': 'KAN-13',
-  'DELETE /api/tournaments/{tournamentId}/teams/{teamId}': 'KAN-13',
-  'POST /api/tournaments/{tournamentId}/teams/{teamId}/players': 'KAN-13',
-  'DELETE /api/tournaments/{tournamentId}/teams/{teamId}/players/{playerId}': 'KAN-13',
-  'POST /api/tournaments/{tournamentId}/sessions': 'KAN-13',
-  'POST /api/tournaments/{tournamentId}/schedule/round-robin': 'KAN-13',
-  'DELETE /api/tournaments/{tournamentId}/schedule': 'KAN-13',
-  'PUT /api/tournaments/{tournamentId}/sessions/{sessionNumber}/scores/{playerId}': 'KAN-13',
-  'DELETE /api/tournaments/{tournamentId}/sessions/{sessionNumber}/scores/{playerId}': 'KAN-13',
-  'POST /api/matches/{matchId}/team-scores': 'KAN-13',
-  'POST /api/matches/{matchId}/team-scores/calculate': 'KAN-13',
-  'PUT /api/player-statistics/{playerId}/{tournamentId}': 'KAN-13',
-  'PUT /api/team-statistics/{teamId}/{tournamentId}': 'KAN-13',
-};
+const KNOWN_GAPS = {};
 
 const EXEMPT = {
   'POST /api/leagues/validate-assignment': 'Read-only check: answers whether an assignment would be valid, writes nothing',
