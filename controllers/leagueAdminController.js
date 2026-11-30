@@ -1,12 +1,13 @@
 // controllers/leagueAdminController.js
 const { query } = require('../config/database');
 const logger = require('../config/logger');
+const { currentPlayerId } = require('../utils/authMode');
 
 const assignLeagueAdmin = async (req, res) => {
   try {
     const { leagueId } = req.params;
     const { playerId } = req.body;
-    const assignedBy = req.player?.id ?? req.headers['x-player-id'] ?? null;
+    const assignedBy = currentPlayerId(req);
 
     if (!playerId) {
       return res.status(400).json({ error: 'playerId is required' });

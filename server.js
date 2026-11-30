@@ -43,6 +43,7 @@ const requirePlayer = require('./middleware/requirePlayer');
 const requireTeamContext = require('./middleware/requireTeamContext');
 const resolveRoles = require('./middleware/resolveRoles');
 const logger = require('./config/logger');
+const { authDisabled, assertSafeAuthConfig } = require('./utils/authMode');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -56,6 +57,13 @@ const jwtCheck = auth({
 
 // Basic middleware
 app.use(express.json({ limit: '1mb' }));
+
+try {
+  assertSafeAuthConfig();
+} catch (error) {
+  logger.error(error.message);
+  process.exit(1);
+}
 
 const corsOrigin = process.env.CORS_ORIGIN;
 if (!corsOrigin && process.env.NODE_ENV === 'production') {
@@ -134,13 +142,13 @@ app.get('/api/health', async (req, res) => {
 });
 
 // JWT authentication + player resolution + team RLS context
-// TEMPORARY: SKIP_AUTH=true bypasses JWT for local testing (remove before production)
-if (process.env.NODE_ENV !== 'test' && !process.env.SKIP_AUTH) {
+// SKIP_AUTH=true bypasses JWT for local development; refused in production (see above)
+if (!authDisabled()) {
   app.use('/api', jwtCheck);
   app.use('/api', requirePlayer);
   app.use('/api', requireTeamContext);
 }
-// Role resolution runs in all environments (uses header fallback in test)
+// Role resolution runs in all environments (header fallback only while JWT auth is off)
 app.use('/api', resolveRoles);
 
 // API Routes

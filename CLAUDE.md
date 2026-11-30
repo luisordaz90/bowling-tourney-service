@@ -12,7 +12,8 @@ Stack: Node.js · Express 4 · PostgreSQL (pg pool + AsyncLocalStorage) · Pino 
 
 ## Local Setup
 - Copy `.env.example` to `.env.local` and fill in secrets
-- `SKIP_AUTH=true` bypasses JWT validation locally
+- `SKIP_AUTH=true` bypasses JWT validation locally (only the exact value `true`; the server refuses to start with it when `NODE_ENV=production`)
+- While JWT auth is off (tests or `SKIP_AUTH=true`), `X-User-Role` and `X-Player-Id` headers stand in for the token. They are never read for a request with a verified JWT
 - Requires PostgreSQL running (Docker via `compose.yaml` or native)
 
 ## Architecture
