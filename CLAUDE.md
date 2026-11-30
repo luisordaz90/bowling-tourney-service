@@ -39,6 +39,16 @@ Stack: Node.js · Express 4 · PostgreSQL (pg pool + AsyncLocalStorage) · Pino 
 - `recalculateSessionHandicaps` runs on session completion, wrapped in SAVEPOINT
 - Match points are frozen once calculated — no retroactive recalculation
 
+### API Contract (OAS)
+- `bowling_api_oas.yaml` is the single source of truth for the HTTP contract — do not add other spec files
+- **Changes cascade both ways, in the same PR:**
+  - Implementation → spec: any route, param, request body, response shape, status code, or permission change must update the spec
+  - Spec → implementation: any spec change must be implemented (or the spec change dropped) — no documented-but-unsupported endpoints
+- **No dead code:** when an endpoint is removed or replaced, delete its route, any controller functions only it used, and its spec entry; migrate its tests to the replacement
+- **Deprecation:** mark `deprecated: true` in the spec and add `deprecate(successor)` on the route. Remove it only once `bowling-tournament-app/src/lib/api.ts` no longer calls it
+- The spec documents real responses: raw bodies (no `{ data }` envelope), errors as `{ error: string }`, `204` with no body
+- Contract changes that affect the frontend must be called out in the PR description
+
 ### Testing
 - Vitest with test DB (same schema, separate data)
 - Tests create their own fixtures; no shared mutable state
