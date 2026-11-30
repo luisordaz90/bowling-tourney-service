@@ -42,7 +42,7 @@ const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 const requestLogger = require('./middleware/requestLogger');
 const requirePlayer = require('./middleware/requirePlayer');
 const requireTeamContext = require('./middleware/requireTeamContext');
-const resolveRoles = require('./middleware/resolveRoles');
+const loadAccessContext = require('./middleware/loadAccessContext');
 const logger = require('./config/logger');
 const { authDisabled, assertSafeAuthConfig } = require('./utils/authMode');
 
@@ -147,10 +147,12 @@ app.get('/api/health', async (req, res) => {
 if (!authDisabled()) {
   app.use('/api', jwtCheck);
   app.use('/api', requirePlayer);
+}
+// Grants run in all environments (test headers stand in for the token while JWT auth is off)
+app.use('/api', loadAccessContext);
+if (!authDisabled()) {
   app.use('/api', requireTeamContext);
 }
-// Role resolution runs in all environments (header fallback only while JWT auth is off)
-app.use('/api', resolveRoles);
 
 // API Routes
 app.use('/api/tournaments', outputFormatter, tournamentRoutes);

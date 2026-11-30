@@ -4,7 +4,7 @@
 // being targeted by the request, then stores the teamId in requestContext
 // so that withTransaction() applies SET LOCAL app.current_team_id for RLS.
 //
-// Must run after resolveRoles so that req.player is populated.
+// Must run after loadAccessContext so that req.access is populated.
 //
 // teamId resolution order:
 //   1. req.body.teamId       — score submissions, team score calculation
@@ -16,6 +16,7 @@
 const { query, requestContext } = require('../config/database');
 const logger = require('../config/logger');
 const { ValidationError, UnauthorizedError, ForbiddenError } = require('../utils/errors');
+const { isAnyLeagueAdmin } = require('../utils/access');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -29,10 +30,9 @@ const requireTeamContext = async (req, res, next) => {
     return next(new ValidationError('Invalid team ID format', 'INVALID_INPUT'));
   }
 
-  const role = req.player?.role;
-  const isAdmin = role === 'superadmin' || role === 'league_admin';
+  const isAdmin = req.access.superadmin || isAnyLeagueAdmin(req.access);
 
-  const playerId = req.player?.id;
+  const playerId = req.access.playerId;
   if (!playerId && !isAdmin) {
     return next(new UnauthorizedError('Player identity required'));
   }

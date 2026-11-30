@@ -7,7 +7,6 @@
 // or role, whatever the environment.
 
 const ROLE_CLAIM = 'https://bowling-tournament-api.com/roles';
-const ROLES_BY_PRECEDENCE = ['superadmin', 'league_admin', 'player'];
 
 function skipAuthEnabled(env = process.env) {
   return env.SKIP_AUTH === 'true';
@@ -29,18 +28,32 @@ function trustTestHeaders(req, env = process.env) {
   return !req.auth && authDisabled(env);
 }
 
-// Highest-privilege known role from the token; no or unknown roles → player.
-function roleFromClaims(payload) {
+// The token's roles claim is used only for superadmin (KAN-32 o). League admin
+// status comes from league_admins rows; a league_admin claim grants nothing.
+function superadminFromClaims(payload) {
   const claimed = payload?.[ROLE_CLAIM];
-  const roles = Array.isArray(claimed) ? claimed : [];
-  return ROLES_BY_PRECEDENCE.find(role => roles.includes(role)) ?? 'player';
+  return Array.isArray(claimed) && claimed.includes('superadmin');
 }
 
+// With a verified token: the claim. With JWT auth off: the X-User-Role header;
+// tests without the header default to superadmin for backward compatibility.
+function isSuperadmin(req, env = process.env) {
+  if (req.auth) return superadminFromClaims(req.auth.payload);
+  if (!trustTestHeaders(req, env)) return false;
+  const header = req.headers['x-user-role'];
+  return header === undefined ? env.NODE_ENV === 'test' : header === 'superadmin';
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// A malformed test header counts as no identity rather than failing every query.
 function currentPlayerId(req) {
   if (req.player?.id) return req.player.id;
-  return trustTestHeaders(req) ? req.headers['x-player-id'] ?? null : null;
+  if (!trustTestHeaders(req)) return null;
+  const header = req.headers['x-player-id'];
+  return header && UUID_RE.test(header) ? header : null;
 }
 
 module.exports = {
-  skipAuthEnabled, authDisabled, assertSafeAuthConfig, trustTestHeaders, roleFromClaims, currentPlayerId,
+  skipAuthEnabled, authDisabled, assertSafeAuthConfig, trustTestHeaders, superadminFromClaims, isSuperadmin, currentPlayerId,
 };

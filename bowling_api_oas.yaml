@@ -38,9 +38,11 @@ info:
     deprecated and send `Deprecation: true` plus a `Link: <successor>; rel="successor-version"` header.
 
     ## Auth
-    All `/api` routes except `/api/health` require an Auth0 bearer JWT. The caller's
-    role (`superadmin`, `league_admin`, `player`) comes from the token. Operations
-    that check a permission return `403 { "error": "Forbidden" }` when it is denied.
+    All `/api` routes except `/api/health` require an Auth0 bearer JWT. The token says
+    who the caller is and whether they are a `superadmin`. League admin rights come from
+    league admin assignments (`/api/leagues/{leagueId}/admins`) and team rights from the
+    caller's rosters, both stored by the service. Operations that check a permission
+    return `403 { "error": "Forbidden", "code": "FORBIDDEN" }` when it is denied.
 servers:
   - url: http://localhost:3000
     description: Local development
