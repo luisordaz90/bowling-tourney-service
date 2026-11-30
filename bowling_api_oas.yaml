@@ -1751,7 +1751,7 @@ paths:
           description: Dashboard
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/PlayerDashboard' }
+              schema: { $ref: '#/components/schemas/LegacyPlayerDashboard' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/ServerError' }
 
@@ -2269,6 +2269,17 @@ components:
               tournamentName: { type: string }
               scores: { type: array, items: { type: integer } }
               totalPins: { $ref: '#/components/schemas/DecimalString' }
+    LegacyPlayerDashboard:
+      description: >
+        Response of the deprecated `GET /api/players/{playerId}/dashboard`: `PlayerDashboard`
+        plus the player's five most recent tournament statistics.
+      allOf:
+        - $ref: '#/components/schemas/PlayerDashboard'
+        - type: object
+          properties:
+            recentTournamentStats:
+              type: array
+              items: { $ref: '#/components/schemas/PlayerStatisticsEntry' }
     PlayerStatisticsEntry:
       type: object
       properties:
@@ -2402,6 +2413,8 @@ components:
           items:
             type: object
             properties:
+              sessionNumber: { type: integer }
+              matchNumber: { type: integer, description: Position of the match within its session, starting at 1 }
               homeTeam: { $ref: '#/components/schemas/TeamRef' }
               awayTeam: { $ref: '#/components/schemas/TeamRef' }
         teamsPlaying: { type: integer }
