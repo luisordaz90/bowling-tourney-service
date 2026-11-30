@@ -1,55 +1,58 @@
 // controllers/statisticsFlatController.js
 // Flat statistics endpoints — tournamentId from query/body, shimmed to existing controller.
 const statisticsController = require('./statisticsController');
+const { ValidationError } = require('../utils/errors');
 
 function shim(handler) {
-  return async (req, res) => {
+  return async (req, res, next) => {
     const tournamentId = req.query?.tournamentId || req.body?.tournamentId;
     if (!tournamentId) {
-      return res.status(400).json({ error: 'tournamentId is required' });
+      throw new ValidationError('tournamentId is required');
     }
     req.params = { ...req.params, tournamentId };
-    return handler(req, res);
+    return handler(req, res, next);
   };
 }
 
 module.exports = {
   getStandings: shim(statisticsController.getStandings),
   getStatistics: shim(statisticsController.getStatistics),
-  getPlayerStats: (req, res) => {
+  getPlayerStats: (req, res, next) => {
     const tournamentId = req.query?.tournamentId;
-    if (!tournamentId) return res.status(400).json({ error: 'tournamentId is required' });
+    if (!tournamentId) throw new ValidationError('tournamentId is required');
     req.params = { ...req.params, tournamentId };
-    return statisticsController.getPlayerTournamentStatistics(req, res);
+    return statisticsController.getPlayerTournamentStatistics(req, res, next);
   },
-  getAllPlayerStats: (req, res) => {
+  getAllPlayerStats: (req, res, next) => {
     const tournamentId = req.query?.tournamentId;
-    if (!tournamentId) return res.status(400).json({ error: 'tournamentId is required' });
+    if (!tournamentId) throw new ValidationError('tournamentId is required');
     req.params = { ...req.params, tournamentId };
-    return statisticsController.getTournamentPlayersStatistics(req, res);
+    return statisticsController.getTournamentPlayersStatistics(req, res, next);
   },
-  getTeamStats: (req, res) => {
+  getTeamStats: (req, res, next) => {
     const tournamentId = req.query?.tournamentId;
-    if (!tournamentId) return res.status(400).json({ error: 'tournamentId is required' });
+    if (!tournamentId) throw new ValidationError('tournamentId is required');
     req.params = { ...req.params, tournamentId };
-    return statisticsController.getTeamTournamentStatistics(req, res);
+    return statisticsController.getTeamTournamentStatistics(req, res, next);
   },
-  getAllTeamStats: (req, res) => {
+  getAllTeamStats: (req, res, next) => {
     const tournamentId = req.query?.tournamentId;
-    if (!tournamentId) return res.status(400).json({ error: 'tournamentId is required' });
+    if (!tournamentId) throw new ValidationError('tournamentId is required');
     req.params = { ...req.params, tournamentId };
-    return statisticsController.getTournamentTeamsStatistics(req, res);
+    return statisticsController.getTournamentTeamsStatistics(req, res, next);
   },
-  updatePlayerStats: (req, res) => {
+  updatePlayerStats: (req, res, next) => {
     const tournamentId = req.body?.tournamentId;
-    if (!tournamentId) return res.status(400).json({ error: 'tournamentId is required in body' });
+    if (!tournamentId) throw new ValidationError('tournamentId is required in body');
     req.params = { ...req.params, tournamentId };
-    return statisticsController.updatePlayerStatistics(req, res);
+    req.tournamentIdFromBody = true;
+    return statisticsController.updatePlayerStatistics(req, res, next);
   },
-  updateTeamStats: (req, res) => {
+  updateTeamStats: (req, res, next) => {
     const tournamentId = req.body?.tournamentId;
-    if (!tournamentId) return res.status(400).json({ error: 'tournamentId is required in body' });
+    if (!tournamentId) throw new ValidationError('tournamentId is required in body');
     req.params = { ...req.params, tournamentId };
-    return statisticsController.updateTeamStatistics(req, res);
+    req.tournamentIdFromBody = true;
+    return statisticsController.updateTeamStatistics(req, res, next);
   },
 };

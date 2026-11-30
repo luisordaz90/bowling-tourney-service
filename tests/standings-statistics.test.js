@@ -109,6 +109,44 @@ describe('PUT /api/statistics/teams/:teamId', () => {
 
 // --- Deprecation headers ---
 
+describe('Statistics errors', () => {
+  const unknown = '00000000-0000-4000-8000-000000000000';
+
+  it('GET /api/statistics/players/{unknown} → 404 PLAYER_NOT_FOUND', async () => {
+    const res = await request(app).get(`/api/statistics/players/${unknown}?tournamentId=${tournamentId}`);
+    expect(res.status).toBe(404);
+    expect(res.body.code).toBe('PLAYER_NOT_FOUND');
+  });
+
+  it('GET /api/standings with an unknown tournament → 404 TOURNAMENT_NOT_FOUND', async () => {
+    const res = await request(app).get(`/api/standings?tournamentId=${unknown}`);
+    expect(res.status).toBe(404);
+    expect(res.body.code).toBe('TOURNAMENT_NOT_FOUND');
+  });
+
+  it('PUT /api/statistics/players/{id} with an unknown tournament in the body → 400', async () => {
+    const player = await request(app).post('/api/players').send({ name: 'Stats Err', email: `stats-err-${Date.now()}@test.local` });
+    const res = await request(app).put(`/api/statistics/players/${player.body.id}`)
+      .send({ tournamentId: unknown, gamesPlayed: 3, totalPins: 540 });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('TOURNAMENT_NOT_FOUND');
+  });
+
+  it('GET /api/statistics without tournamentId → 400 VALIDATION_ERROR', async () => {
+    const res = await request(app).get('/api/statistics');
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('/api/me without a player identity', () => {
+  it('→ 401 UNAUTHORIZED', async () => {
+    const res = await request(app).get('/api/me/teams');
+    expect(res.status).toBe(401);
+    expect(res.body.code).toBe('UNAUTHORIZED');
+  });
+});
+
 describe('old nested routes have deprecation headers', () => {
   it('old standings route returns Deprecation header', async () => {
     const res = await request(app)

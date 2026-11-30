@@ -2,13 +2,14 @@
 // Endpoints that resolve the player from req.player (set by requirePlayer middleware).
 // With JWT auth off (tests, SKIP_AUTH=true), the X-Player-Id header stands in for it.
 const { query } = require('../config/database');
+const { UnauthorizedError, notFound } = require('../utils/errors');
 const { toCamelCase } = require('../utils/helpers');
 const { currentPlayerId: resolvePlayerId } = require('../utils/authMode');
 
-const getMyTeams = async (req, res) => {
+const getMyTeams = async (req, res, next) => {
   try {
     const playerId = resolvePlayerId(req);
-    if (!playerId) return res.status(401).json({ error: 'Player identity required' });
+    if (!playerId) throw new UnauthorizedError('Player identity required');
 
     const result = await query(
       `SELECT t.id, t.name, t.captain_name, t.status AS team_status,
@@ -27,14 +28,14 @@ const getMyTeams = async (req, res) => {
 
     res.json(toCamelCase(result.rows));
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch teams' });
+    next(error);
   }
 };
 
-const getMyLeagues = async (req, res) => {
+const getMyLeagues = async (req, res, next) => {
   try {
     const playerId = resolvePlayerId(req);
-    if (!playerId) return res.status(401).json({ error: 'Player identity required' });
+    if (!playerId) throw new UnauthorizedError('Player identity required');
 
     const result = await query(
       `SELECT DISTINCT l.id, l.name, l.league_type, l.status
@@ -48,19 +49,19 @@ const getMyLeagues = async (req, res) => {
 
     res.json(toCamelCase(result.rows));
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch leagues' });
+    next(error);
   }
 };
 
-const getMyDashboard = async (req, res) => {
+const getMyDashboard = async (req, res, next) => {
   try {
     const playerId = resolvePlayerId(req);
-    if (!playerId) return res.status(401).json({ error: 'Player identity required' });
+    if (!playerId) throw new UnauthorizedError('Player identity required');
 
     // Player info
     const playerResult = await query('SELECT * FROM players WHERE id = $1', [playerId]);
     if (playerResult.rows.length === 0) {
-      return res.status(404).json({ error: 'Player not found' });
+      throw notFound('Player');
     }
 
     // Current active teams
@@ -116,14 +117,14 @@ const getMyDashboard = async (req, res) => {
       recentScores: toCamelCase(recentScoresResult.rows),
     });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch dashboard' });
+    next(error);
   }
 };
 
-const getMyStatistics = async (req, res) => {
+const getMyStatistics = async (req, res, next) => {
   try {
     const playerId = resolvePlayerId(req);
-    if (!playerId) return res.status(401).json({ error: 'Player identity required' });
+    if (!playerId) throw new UnauthorizedError('Player identity required');
 
     const { tournamentId, status } = req.query;
 
@@ -151,14 +152,14 @@ const getMyStatistics = async (req, res) => {
     const result = await query(queryText, queryParams);
     res.json(toCamelCase(result.rows));
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch statistics' });
+    next(error);
   }
 };
 
-const getMyLeagueHistory = async (req, res) => {
+const getMyLeagueHistory = async (req, res, next) => {
   try {
     const playerId = resolvePlayerId(req);
-    if (!playerId) return res.status(401).json({ error: 'Player identity required' });
+    if (!playerId) throw new UnauthorizedError('Player identity required');
 
     const { includeInactive } = req.query;
 
@@ -184,7 +185,7 @@ const getMyLeagueHistory = async (req, res) => {
     const result = await query(queryText, queryParams);
     res.json(toCamelCase(result.rows));
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch league history' });
+    next(error);
   }
 };
 

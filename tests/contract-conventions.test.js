@@ -97,6 +97,20 @@ describe('API response conventions', () => {
     });
   }
 
-  it.todo('3. every error response requires `code` (KAN-79)');
+  describe('errors', () => {
+    it('the Error schema requires error and code', () => {
+      expect(spec.components.schemas.Error.required).toEqual(expect.arrayContaining(['error', 'code']));
+    });
+
+    it('every 4xx/5xx response uses the Error schema', () => {
+      const offenders = operations.flatMap(([key, o]) => Object.entries(o.op.responses)
+        .filter(([status]) => /^[45]/.test(status))
+        .filter(([, response]) => deref(spec, response)?.content?.['application/json']?.schema?.$ref
+          !== '#/components/schemas/Error')
+        .map(([status]) => `${key} ${status}`));
+      expect(offenders).toEqual([]);
+    });
+  });
+
   it.todo('6. date-time values are UTC with Z, date values are YYYY-MM-DD (KAN-81)');
 });
