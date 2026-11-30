@@ -40,6 +40,11 @@ const adminOfRegistrationLeague = async (req) => {
   return isLeagueAdmin(req.access, (await registrationTournament(req))?.leagueId);
 };
 
+// League admin of every league the resource belongs to; any league admin when it
+// belongs to none yet (global players and teams, KAN-32 p).
+const adminOfEveryLeague = (access, leagues) => isAnyLeagueAdmin(access)
+  && leagues.every(leagueId => isLeagueAdmin(access, leagueId));
+
 const PERMISSIONS = {
   'player:create': superadminOrAnyLeagueAdmin,
 
@@ -47,10 +52,26 @@ const PERMISSIONS = {
   // the player is rostered in (any league admin when the player is on no roster).
   'player:delete': async (req) => {
     if (req.access.superadmin) return true;
-    if (!isAnyLeagueAdmin(req.access)) return false;
-    const leagues = await owners.playerLeagues(req.params.id);
-    return leagues.every(leagueId => isLeagueAdmin(req.access, leagueId));
+    return adminOfEveryLeague(req.access, await owners.playerLeagues(req.params.id));
   },
+
+  'team:create': superadminOrAnyLeagueAdmin,
+
+  // Team identity (name, contact), KAN-32 p: superadmin; the team's captain in a
+  // tournament that is still open; or a league admin of every league the team is in.
+  'team:update': async (req) => {
+    if (req.access.superadmin) return true;
+    const { teamId } = req.params;
+    const captainOf = req.access.memberships
+      .filter(m => m.teamId === teamId && m.role === 'captain' && m.isActive)
+      .map(m => m.tournamentId);
+    if ((await owners.openTournaments(captainOf)).length > 0) return true;
+    return adminOfEveryLeague(req.access, await owners.teamLeagues(teamId));
+  },
+
+  // A team can only be deleted while it has no registrations (409 otherwise).
+  'team:delete': async (req) => req.access.superadmin
+    || adminOfEveryLeague(req.access, await owners.teamLeagues(req.params.teamId)),
 
   // Admins can edit any player; players can edit their own profile
   'player:update': (req) => superadminOrAnyLeagueAdmin(req)

@@ -15,9 +15,6 @@ afterAll(async () => {
 
 const KNOWN_GAPS = {
   // KAN-13: team routes and legacy (deprecated) routes
-  'POST /api/teams': 'KAN-13',
-  'PUT /api/teams/{teamId}': 'KAN-13',
-  'DELETE /api/teams/{teamId}': 'KAN-13',
   'POST /api/tournaments/{tournamentId}/matches': 'KAN-13',
   'POST /api/tournaments/{tournamentId}/teams': 'KAN-13',
   'DELETE /api/tournaments/{tournamentId}/teams/{teamId}': 'KAN-13',

@@ -334,6 +334,7 @@ paths:
     post:
       tags: [Teams]
       summary: Create a team
+      description: 'Permission: superadmin or any league admin.'
       requestBody:
         required: true
         content:
@@ -346,6 +347,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Team' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
@@ -366,6 +368,7 @@ paths:
     put:
       tags: [Teams]
       summary: Update a team
+      description: 'Permission: superadmin; the team''s captain in a tournament that is not completed or cancelled; or a league admin of every league the team is registered in (any league admin if none).'
       requestBody:
         required: true
         content:
@@ -378,16 +381,18 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Team' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
     delete:
       tags: [Teams]
       summary: Delete a team
-      description: Fails with 400 while the team is registered in any tournament.
+      description: 'Permission: superadmin, or a league admin of every league the team is registered in (any league admin if none). Teams with registrations can''t be deleted (409).'
       responses:
         '204': { $ref: '#/components/responses/NoContent' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
