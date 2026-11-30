@@ -317,7 +317,7 @@ describe('E2E: Full Tournament Lifecycle', () => {
       const res = await request(app)
         .post(`/api/tournaments/${ids.pairedTournament}/teams`)
         .send({ teamId: ids.teams[0].id });
-      expect(res.status).toBe(400);
+      expect(res.status).toBe(409);
     });
 
     it('validates player assignment — Alice cannot join Pin Crushers in paired league', async () => {

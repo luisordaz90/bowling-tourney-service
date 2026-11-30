@@ -1,25 +1,26 @@
 // controllers/sessionsController.js
 // Flat session endpoints — tournamentId comes from body/query instead of URL params.
 const { query, withTransaction } = require('../config/database');
+const { ConflictError, ValidationError, missingReference, notFound } = require('../utils/errors');
 const { toCamelCase } = require('../utils/helpers');
 
-const createSession = async (req, res) => {
+const createSession = async (req, res, next) => {
   try {
     const { tournamentId, sessionNumber, sessionName, sessionDate, notes } = req.body;
 
     if (!tournamentId || !sessionNumber || !sessionDate) {
-      return res.status(400).json({ error: 'tournamentId, sessionNumber, and sessionDate are required' });
+      throw new ValidationError('tournamentId, sessionNumber, and sessionDate are required');
     }
 
     const payload = await withTransaction(async (client) => {
       const tournamentResult = await client.query('SELECT id FROM tournaments WHERE id = $1', [tournamentId]);
-      if (tournamentResult.rows.length === 0) throw new Error('Tournament not found');
+      if (tournamentResult.rows.length === 0) throw missingReference('Tournament');
 
       const existingResult = await client.query(
         'SELECT id FROM tournament_sessions WHERE tournament_id = $1 AND session_number = $2',
         [tournamentId, parseInt(sessionNumber)]
       );
-      if (existingResult.rows.length > 0) throw new Error('Session number already exists for this tournament');
+      if (existingResult.rows.length > 0) throw new ConflictError('Session number already exists for this tournament', 'SESSION_NUMBER_TAKEN');
 
       const result = await client.query(
         `INSERT INTO tournament_sessions (tournament_id, session_number, session_name, session_date, notes)
@@ -32,20 +33,17 @@ const createSession = async (req, res) => {
     });
     res.status(201).json(payload);
   } catch (error) {
-    if (['Tournament not found', 'Session number already exists for this tournament'].includes(error.message)) {
-      return res.status(400).json({ error: error.message });
-    }
-    res.status(500).json({ error: 'Failed to create session' });
+    next(error);
   }
 };
 
-const getSessions = async (req, res) => {
+const getSessions = async (req, res, next) => {
   try {
     const { tournamentId } = req.query;
-    if (!tournamentId) return res.status(400).json({ error: 'tournamentId query param is required' });
+    if (!tournamentId) throw new ValidationError('tournamentId query param is required');
 
     const tournamentResult = await query('SELECT id FROM tournaments WHERE id = $1', [tournamentId]);
-    if (tournamentResult.rows.length === 0) return res.status(404).json({ error: 'Tournament not found' });
+    if (tournamentResult.rows.length === 0) throw notFound('Tournament');
 
     const sessionsResult = await query(
       `SELECT ls.*,
@@ -72,16 +70,16 @@ const getSessions = async (req, res) => {
 
     res.json(enriched);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch sessions' });
+    next(error);
   }
 };
 
-const updateSessionStatus = async (req, res) => {
+const updateSessionStatus = async (req, res, next) => {
   try {
     const { status } = req.body;
 
     if (!['scheduled', 'active', 'completed', 'cancelled'].includes(status)) {
-      return res.status(400).json({ error: 'Invalid status' });
+      throw new ValidationError('Invalid status');
     }
 
     const result = await query(
@@ -89,11 +87,11 @@ const updateSessionStatus = async (req, res) => {
       [status, req.params.id]
     );
 
-    if (result.rows.length === 0) return res.status(404).json({ error: 'Session not found' });
+    if (result.rows.length === 0) throw notFound('Session');
 
     res.json(toCamelCase(result.rows[0]));
   } catch (error) {
-    res.status(500).json({ error: 'Failed to update session status' });
+    next(error);
   }
 };
 

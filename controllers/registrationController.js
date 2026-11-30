@@ -1,28 +1,29 @@
 // controllers/registrationController.js
 // Team and player registration within tournaments.
 const { query, withTransaction } = require('../config/database');
+const { ConflictError, NotFoundError, ValidationError, missingReference, notFound } = require('../utils/errors');
 const { toCamelCase } = require('../utils/helpers');
 
-const registerTeamToTournament = async (req, res) => {
+const registerTeamToTournament = async (req, res, next) => {
   try {
     const { teamId, seedNumber } = req.body;
 
     if (!teamId) {
-      return res.status(400).json({ error: 'Team ID is required' });
+      throw new ValidationError('Team ID is required');
     }
 
     const payload = await withTransaction(async (client) => {
       // Check if tournament exists
       const tournamentResult = await client.query('SELECT * FROM tournaments WHERE id = $1', [req.params.tournamentId]);
       if (tournamentResult.rows.length === 0) {
-        throw new Error('Tournament not found');
+        throw notFound('Tournament');
       }
       const tournament = tournamentResult.rows[0];
 
       // Check if team exists
       const teamResult = await client.query('SELECT * FROM teams WHERE id = $1', [teamId]);
       if (teamResult.rows.length === 0) {
-        throw new Error('Team not found');
+        throw missingReference('Team');
       }
 
       // Check if tournament is full
@@ -31,7 +32,7 @@ const registerTeamToTournament = async (req, res) => {
         [req.params.tournamentId]
       );
       if (parseInt(teamCountResult.rows[0].count) >= tournament.max_teams) {
-        throw new Error('Tournament is full');
+        throw new ConflictError('Tournament is full', 'TOURNAMENT_FULL');
       }
 
       // Check if team is already registered
@@ -40,7 +41,7 @@ const registerTeamToTournament = async (req, res) => {
         [req.params.tournamentId, teamId]
       );
       if (existingResult.rows.length > 0) {
-        throw new Error('Team is already registered for this tournament');
+        throw new ConflictError('Team is already registered for this tournament', 'TEAM_ALREADY_REGISTERED');
       }
 
       // Register team
@@ -55,15 +56,11 @@ const registerTeamToTournament = async (req, res) => {
     });
     res.status(201).json(payload);
   } catch (error) {
-    console.error('Error registering team:', error);
-    if (['Tournament not found', 'Team not found', 'Tournament is full', 'Team is already registered for this tournament'].includes(error.message)) {
-      return res.status(400).json({ error: error.message });
-    }
-    res.status(500).json({ error: 'Failed to register team for tournament' });
+    next(error);
   }
 };
 
-const getRegisteredTeamsInTournament = async (req, res) => {
+const getRegisteredTeamsInTournament = async (req, res, next) => {
   try {
     const result = await query(
       `SELECT tt.*, t.name, t.captain_name, t.captain_email, t.captain_phone, t.status as team_status
@@ -96,12 +93,11 @@ const getRegisteredTeamsInTournament = async (req, res) => {
 
     res.json(teamsWithDetails);
   } catch (error) {
-    console.error('Error fetching registered teams:', error);
-    res.status(500).json({ error: 'Failed to fetch registered teams' });
+    next(error);
   }
 };
 
-const removeTeamFromTournament = async (req, res) => {
+const removeTeamFromTournament = async (req, res, next) => {
   try {
     const { tournamentId, teamId } = req.params;
 
@@ -111,7 +107,7 @@ const removeTeamFromTournament = async (req, res) => {
     );
 
     if (existing.rows.length === 0) {
-      return res.status(404).json({ error: 'Team is not registered in this tournament' });
+      throw new NotFoundError('Team is not registered in this tournament', 'REGISTRATION_NOT_FOUND');
     }
 
     await query(
@@ -121,42 +117,41 @@ const removeTeamFromTournament = async (req, res) => {
 
     res.status(204).send();
   } catch (error) {
-    console.error('Error removing team from tournament:', error);
-    res.status(500).json({ error: 'Failed to remove team from tournament' });
+    next(error);
   }
 };
 
-const registerPlayerToTeamInTournament = async (req, res) => {
+const registerPlayerToTeamInTournament = async (req, res, next) => {
   try {
     const { playerId, role } = req.body;
 
     if (!playerId) {
-      return res.status(400).json({ error: 'Player ID is required' });
+      throw new ValidationError('Player ID is required');
     }
 
     // Validate role
     const validRoles = ['captain', 'regular', 'substitute'];
     if (role && !validRoles.includes(role)) {
-      return res.status(400).json({ error: 'Invalid player role' });
+      throw new ValidationError('Invalid player role');
     }
 
     const payload = await withTransaction(async (client) => {
       // Check if tournament exists
       const tournamentResult = await client.query('SELECT id FROM tournaments WHERE id = $1', [req.params.tournamentId]);
       if (tournamentResult.rows.length === 0) {
-        throw new Error('Tournament not found');
+        throw notFound('Tournament');
       }
 
       // Check if team exists
       const teamResult = await client.query('SELECT id FROM teams WHERE id = $1', [req.params.teamId]);
       if (teamResult.rows.length === 0) {
-        throw new Error('Team not found');
+        throw notFound('Team');
       }
 
       // Check if player exists
       const playerResult = await client.query('SELECT id FROM players WHERE id = $1', [playerId]);
       if (playerResult.rows.length === 0) {
-        throw new Error('Player not found');
+        throw missingReference('Player');
       }
 
       // Check if team is registered in tournament
@@ -165,7 +160,7 @@ const registerPlayerToTeamInTournament = async (req, res) => {
         [req.params.tournamentId, req.params.teamId]
       );
       if (teamTournamentResult.rows.length === 0) {
-        throw new Error('Team is not registered in this tournament');
+        throw new ConflictError('Team is not registered in this tournament', 'TEAM_NOT_REGISTERED');
       }
 
       // Check if player is already assigned to this team in this tournament
@@ -174,7 +169,7 @@ const registerPlayerToTeamInTournament = async (req, res) => {
         [req.params.tournamentId, req.params.teamId, playerId]
       );
       if (existingResult.rows.length > 0) {
-        throw new Error('Player is already assigned to this team in this tournament');
+        throw new ConflictError('Player is already assigned to this team in this tournament', 'PLAYER_ALREADY_ON_ROSTER');
       }
 
       // Assign player to team
@@ -189,15 +184,11 @@ const registerPlayerToTeamInTournament = async (req, res) => {
     });
     res.status(201).json(payload);
   } catch (error) {
-    console.error('Error assigning player to team:', error);
-    if (['Tournament not found', 'Team not found', 'Player not found', 'Team is not registered in this tournament', 'Player is already assigned to this team in this tournament'].includes(error.message)) {
-      return res.status(400).json({ error: error.message });
-    }
-    res.status(500).json({ error: 'Failed to assign player to team' });
+    next(error);
   }
 };
 
-const getRegisteredPlayersInRegisteredTeamInTournament = async (req, res) => {
+const getRegisteredPlayersInRegisteredTeamInTournament = async (req, res, next) => {
   try {
     const result = await query(
       `SELECT tp.*, p.name, p.email, p.phone
@@ -227,12 +218,11 @@ const getRegisteredPlayersInRegisteredTeamInTournament = async (req, res) => {
 
     res.json(playersWithDetails);
   } catch (error) {
-    console.error('Error fetching registered players:', error);
-    res.status(500).json({ error: 'Failed to fetch registered players' });
+    next(error);
   }
 };
 
-const removePlayerFromTournamentRoster = async (req, res) => {
+const removePlayerFromTournamentRoster = async (req, res, next) => {
   try {
     const { tournamentId, teamId, playerId } = req.params;
 
@@ -242,7 +232,7 @@ const removePlayerFromTournamentRoster = async (req, res) => {
     );
 
     if (existing.rows.length === 0) {
-      return res.status(404).json({ error: 'Player is not on this team roster in this tournament' });
+      throw new NotFoundError('Player is not on this team roster in this tournament', 'ROSTER_ENTRY_NOT_FOUND');
     }
 
     await query(
@@ -252,8 +242,7 @@ const removePlayerFromTournamentRoster = async (req, res) => {
 
     res.json({ message: 'Player removed from roster successfully' });
   } catch (error) {
-    console.error('Error removing player from roster:', error);
-    res.status(500).json({ error: 'Failed to remove player from roster' });
+    next(error);
   }
 };
 
