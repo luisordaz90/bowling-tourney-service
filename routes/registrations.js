@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const authorize = require('../middleware/authorize');
 const {
   registerTeam,
   getRegisteredTeams,
@@ -10,13 +11,13 @@ const {
 } = require('../controllers/registrationsController');
 
 // Team registration
-router.post('/teams', registerTeam);
+router.post('/teams', authorize('registration:team:manage'), registerTeam);
 router.get('/teams', getRegisteredTeams);
-router.delete('/teams/:teamId', unregisterTeam);
+router.delete('/teams/:teamId', authorize('registration:team:manage'), unregisterTeam);
 
 // Player roster
-router.post('/players', registerPlayer);
+router.post('/players', authorize('registration:player:manage'), registerPlayer);
 router.get('/players', getRegisteredPlayers);
-router.delete('/players/:playerId', removePlayer);
+router.delete('/players/:playerId', authorize('registration:player:manage'), removePlayer);
 
 module.exports = router;

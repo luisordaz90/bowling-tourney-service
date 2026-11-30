@@ -17,7 +17,7 @@ router.post('/', authorize('player:create'), createPlayer);
 router.get('/', getPlayers);
 router.get('/:id', getPlayerById);
 router.put('/:id', authorize('player:update'), updatePlayer);
-router.delete('/:id', deletePlayer);
+router.delete('/:id', authorize('player:delete'), deletePlayer);
 
 // Deprecated -- use /api/me/* instead
 const deprecate = (replacement) => (req, res, next) => {

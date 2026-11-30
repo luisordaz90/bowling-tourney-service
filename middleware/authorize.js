@@ -4,7 +4,7 @@
 
 const logger = require('../config/logger');
 const { ForbiddenError } = require('../utils/errors');
-const { isLeagueAdmin, isAnyLeagueAdmin } = require('../utils/access');
+const { isLeagueAdmin, isAnyLeagueAdmin, rosterRole } = require('../utils/access');
 const owners = require('../utils/owners');
 
 // Resolves the league ID relevant to the current request.
@@ -30,8 +30,27 @@ const superadminOrAdminOfLeague = async (req) => {
   return isLeagueAdmin(req.access, await resolveLeagueId(req));
 };
 
+// The tournament a registration request is about: body on create, query on delete.
+const registrationTournament = req => owners.tournament(req.body?.tournamentId ?? req.query?.tournamentId);
+
+// Superadmin, or admin of the league the request's tournament belongs to.
+const adminOfRegistrationLeague = async (req) => {
+  if (req.access.superadmin) return true;
+  if (!isAnyLeagueAdmin(req.access)) return false;
+  return isLeagueAdmin(req.access, (await registrationTournament(req))?.leagueId);
+};
+
 const PERMISSIONS = {
   'player:create': superadminOrAnyLeagueAdmin,
+
+  // Players are global: a league admin may delete one only if they run every league
+  // the player is rostered in (any league admin when the player is on no roster).
+  'player:delete': async (req) => {
+    if (req.access.superadmin) return true;
+    if (!isAnyLeagueAdmin(req.access)) return false;
+    const leagues = await owners.playerLeagues(req.params.id);
+    return leagues.every(leagueId => isLeagueAdmin(req.access, leagueId));
+  },
 
   // Admins can edit any player; players can edit their own profile
   'player:update': (req) => superadminOrAnyLeagueAdmin(req)
@@ -55,6 +74,18 @@ const PERMISSIONS = {
   'score:submit': (req) => superadminOrAnyLeagueAdmin(req) || req.teamPlayerRole === 'captain',
   'score:update': superadminOrAnyLeagueAdmin,
   'score:delete': superadminOrAnyLeagueAdmin,
+
+  // Registering a team: admins of the tournament's league (captains once the
+  // approval flow lands, KAN-53).
+  'registration:team:manage': adminOfRegistrationLeague,
+
+  // Roster changes: admins of the tournament's league, or that team's captain in that tournament.
+  'registration:player:manage': async (req) => {
+    if (await adminOfRegistrationLeague(req)) return true;
+    const teamId = req.body?.teamId ?? req.query?.teamId;
+    const tournamentId = req.body?.tournamentId ?? req.query?.tournamentId;
+    return rosterRole(req.access, teamId, tournamentId) === 'captain';
+  },
 
   'match:create': superadminOrAdminOfLeague,
   'match:update': superadminOrAdminOfLeague,

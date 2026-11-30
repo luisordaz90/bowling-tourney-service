@@ -24,4 +24,15 @@ async function match(matchId) {
   return row ? { matchId: row.id, tournamentId: row.tournament_id, leagueId: row.league_id } : null;
 }
 
-module.exports = { tournament, match };
+// Leagues where the player has any roster row (active or not).
+async function playerLeagues(playerId) {
+  const result = await query(
+    `SELECT DISTINCT t.league_id
+     FROM player_memberships m JOIN tournaments t ON t.id = m.tournament_id
+     WHERE m.player_id = $1`,
+    [playerId]
+  );
+  return result.rows.map(r => r.league_id);
+}
+
+module.exports = { tournament, match, playerLeagues };

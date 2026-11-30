@@ -14,12 +14,6 @@ afterAll(async () => {
 });
 
 const KNOWN_GAPS = {
-  // KAN-67: registration routes and player delete
-  'POST /api/registrations/teams': 'KAN-67',
-  'DELETE /api/registrations/teams/{teamId}': 'KAN-67',
-  'POST /api/registrations/players': 'KAN-67',
-  'DELETE /api/registrations/players/{playerId}': 'KAN-67',
-  'DELETE /api/players/{id}': 'KAN-67',
   // KAN-13: team routes and legacy (deprecated) routes
   'POST /api/teams': 'KAN-13',
   'PUT /api/teams/{teamId}': 'KAN-13',

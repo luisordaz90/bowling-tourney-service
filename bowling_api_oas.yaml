@@ -461,9 +461,11 @@ paths:
     delete:
       tags: [Players]
       summary: Delete a player
+      description: 'Permission: superadmin, or a league admin of every league the player is rostered in (any league admin if the player is on no roster).'
       responses:
         '204': { $ref: '#/components/responses/NoContent' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
@@ -578,6 +580,7 @@ paths:
     post:
       tags: [Registrations]
       summary: Register a team in a tournament
+      description: 'Permission: superadmin, or admin of the tournament''s league.'
       requestBody:
         required: true
         content:
@@ -596,6 +599,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TournamentTeam' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
@@ -606,9 +610,11 @@ paths:
     delete:
       tags: [Registrations]
       summary: Unregister a team from a tournament
+      description: 'Permission: superadmin, or admin of the tournament''s league.'
       responses:
         '204': { $ref: '#/components/responses/NoContent' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/ServerError' }
 
@@ -630,6 +636,7 @@ paths:
     post:
       tags: [Registrations]
       summary: Add a player to a team's roster in a tournament
+      description: 'Permission: superadmin, admin of the tournament''s league, or the team''s captain in that tournament.'
       requestBody:
         required: true
         content:
@@ -649,6 +656,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TeamPlayer' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
@@ -660,9 +668,11 @@ paths:
     delete:
       tags: [Registrations]
       summary: Remove a player from a team's roster
+      description: 'Permission: superadmin, admin of the tournament''s league, or the team''s captain in that tournament.'
       responses:
         '200': { $ref: '#/components/responses/Message' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/ServerError' }
 
