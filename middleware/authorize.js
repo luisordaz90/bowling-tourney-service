@@ -18,6 +18,8 @@ async function resolveLeagueId(req) {
     return req.params.id;
   }
 
+  if (req.params.matchId) return (await owners.match(req.params.matchId))?.leagueId ?? null;
+
   const tournamentId = req.params.id || req.params.tournamentId || req.body?.tournamentId || req.query?.tournamentId;
   return (await owners.tournament(tournamentId))?.leagueId ?? null;
 }
@@ -30,8 +32,10 @@ const superadminOrAdminOfLeague = async (req) => {
   return isLeagueAdmin(req.access, await resolveLeagueId(req));
 };
 
-// The tournament a registration request is about: body on create, query on delete.
-const registrationTournament = req => owners.tournament(req.body?.tournamentId ?? req.query?.tournamentId);
+// The tournament a registration request is about: URL on the nested routes, body on
+// create and query on delete for the flat ones.
+const registrationTournamentId = req => req.params.tournamentId ?? req.body?.tournamentId ?? req.query?.tournamentId;
+const registrationTournament = req => owners.tournament(registrationTournamentId(req));
 
 // Superadmin, or admin of the league the request's tournament belongs to.
 const adminOfRegistrationLeague = async (req) => {
@@ -103,9 +107,8 @@ const PERMISSIONS = {
   // Roster changes: admins of the tournament's league, or that team's captain in that tournament.
   'registration:player:manage': async (req) => {
     if (await adminOfRegistrationLeague(req)) return true;
-    const teamId = req.body?.teamId ?? req.query?.teamId;
-    const tournamentId = req.body?.tournamentId ?? req.query?.tournamentId;
-    return rosterRole(req.access, teamId, tournamentId) === 'captain';
+    const teamId = req.params.teamId ?? req.body?.teamId ?? req.query?.teamId;
+    return rosterRole(req.access, teamId, registrationTournamentId(req)) === 'captain';
   },
 
   'match:create': superadminOrAdminOfLeague,

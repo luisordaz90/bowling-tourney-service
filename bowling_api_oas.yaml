@@ -980,6 +980,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TeamScoreCalcResult' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/ServerError' }
@@ -1001,6 +1002,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TeamScoreCalcResult' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/ServerError' }
@@ -1314,6 +1316,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Match' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
@@ -1353,6 +1356,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TournamentTeam' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
@@ -1366,6 +1370,7 @@ paths:
       summary: 'Use DELETE /api/registrations/teams/{teamId}'
       responses:
         '204': { $ref: '#/components/responses/NoContent' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/ServerError' }
 
@@ -1405,6 +1410,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TeamPlayer' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
@@ -1419,6 +1425,7 @@ paths:
       summary: 'Use DELETE /api/registrations/players/{playerId}'
       responses:
         '200': { $ref: '#/components/responses/Message' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/ServerError' }
 
@@ -1453,6 +1460,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Session' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
@@ -1543,6 +1551,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ScoreUpdateResult' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
@@ -1561,6 +1570,7 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Message' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
@@ -1579,6 +1589,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ScheduleDeleteResult' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
@@ -1617,6 +1628,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/RoundRobinGenerateResult' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
@@ -1775,6 +1787,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PlayerStatisticsRow' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/ServerError' }
 
@@ -1798,6 +1811,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TeamStatisticsRow' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/ServerError' }
 

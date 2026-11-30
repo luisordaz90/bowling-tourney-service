@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const authorize = require('../middleware/authorize');
 const {
   registerTeamToTournament,
   getRegisteredTeamsInTournament,
@@ -17,12 +18,12 @@ const deprecate = (replacement) => (req, res, next) => {
   next();
 };
 
-router.post('/:tournamentId/teams', deprecate('/registrations/teams'), registerTeamToTournament);
+router.post('/:tournamentId/teams', deprecate('/registrations/teams'), authorize('registration:team:manage'), registerTeamToTournament);
 router.get('/:tournamentId/teams', deprecate('/registrations/teams'), getRegisteredTeamsInTournament);
-router.delete('/:tournamentId/teams/:teamId', deprecate('/registrations/teams/:teamId'), removeTeamFromTournament);
+router.delete('/:tournamentId/teams/:teamId', deprecate('/registrations/teams/:teamId'), authorize('registration:team:manage'), removeTeamFromTournament);
 
-router.post('/:tournamentId/teams/:teamId/players', deprecate('/registrations/players'), registerPlayerToTeamInTournament);
+router.post('/:tournamentId/teams/:teamId/players', deprecate('/registrations/players'), authorize('registration:player:manage'), registerPlayerToTeamInTournament);
 router.get('/:tournamentId/teams/:teamId/players', deprecate('/registrations/players'), getRegisteredPlayersInRegisteredTeamInTournament);
-router.delete('/:tournamentId/teams/:teamId/players/:playerId', deprecate('/registrations/players/:playerId'), removePlayerFromTournamentRoster);
+router.delete('/:tournamentId/teams/:teamId/players/:playerId', deprecate('/registrations/players/:playerId'), authorize('registration:player:manage'), removePlayerFromTournamentRoster);
 
 module.exports = router;
