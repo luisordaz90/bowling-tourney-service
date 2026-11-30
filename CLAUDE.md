@@ -51,6 +51,10 @@ Stack: Node.js · Express 4 · PostgreSQL (pg pool + AsyncLocalStorage) · Pino 
 - Contract changes that affect the frontend must be called out in the PR description
 - **Breaking changes ship as paired PRs:** this repo's PR (spec + code + tests) plus a `bowling-tournament-app` PR adapting `api.ts`, merged together (server first). Additive changes need no client PR
 
+### Permissions
+- Every `POST`/`PUT`/`PATCH`/`DELETE` route needs an `authorize(...)` guard; `tests/write-routes-authorized.test.js` fails otherwise. Known gaps are listed there with their ticket
+- Grants come from `req.access` (`loadAccessContext`): `superadmin` from the token, league admin from `league_admins`, roster roles from `player_memberships`. Check them against the resource's owner (`utils/owners.js`), never against IDs claimed in the request body
+
 ### API Response Conventions
 Full text in the spec's `info.description`; enforced by `tests/contract-conventions.test.js`. Operations not migrated yet are listed there with their ticket; remove an entry in the PR that fixes it. Deprecated operations are exempt.
 1. Numbers are numbers (no numeric strings)
