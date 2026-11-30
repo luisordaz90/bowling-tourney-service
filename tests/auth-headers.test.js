@@ -6,11 +6,12 @@ const express = require('express');
 const request = require('supertest');
 const { randomUUID } = require('crypto');
 const requirePlayer = require('../middleware/requirePlayer');
-const resolveRoles = require('../middleware/resolveRoles');
+const loadAccessContext = require('../middleware/loadAccessContext');
 const leagueRoutes = require('../routes/leagues');
+const tournamentRoutes = require('../routes/tournaments');
 const meRoutes = require('../routes/me');
 const { closePool } = require('../config/database');
-const { skipAuthEnabled, authDisabled, assertSafeAuthConfig, roleFromClaims } = require('../utils/authMode');
+const { skipAuthEnabled, authDisabled, assertSafeAuthConfig, superadminFromClaims } = require('../utils/authMode');
 
 afterAll(async () => {
   await closePool();
@@ -18,7 +19,7 @@ afterAll(async () => {
 
 const NS = 'https://bowling-tournament-api.com';
 
-// Production chain: jwtCheck (stubbed) → requirePlayer → resolveRoles → routes.
+// Production chain: jwtCheck (stubbed) → requirePlayer → loadAccessContext → routes.
 function productionApp(claims) {
   const app = express();
   app.use(express.json());
@@ -27,8 +28,9 @@ function productionApp(claims) {
     next();
   });
   app.use('/api', requirePlayer);
-  app.use('/api', resolveRoles);
+  app.use('/api', loadAccessContext);
   app.use('/api/leagues', leagueRoutes);
+  app.use('/api/tournaments', tournamentRoutes);
   app.use('/api/me', meRoutes);
   return app;
 }
@@ -65,9 +67,35 @@ describe('Verified JWT: role comes from the token only', () => {
     expect(res.status).toBe(201);
   });
 
-  it('uses the highest-privilege role when the token has several', async () => {
+  it('finds superadmin among several roles', async () => {
     const app = productionApp(tokenFor(randomUUID(), ['player', 'superadmin']));
     const res = await createLeague(app);
+    expect(res.status).toBe(201);
+  });
+});
+
+describe('Verified JWT: league admin comes from league_admins only', () => {
+  const newTournament = leagueId => ({
+    name: `Cup ${randomUUID().slice(0, 8)}`, startDate: '2026-03-01', endDate: '2026-06-01',
+    maxTeams: 4, totalSessions: 3, sessionType: 'weekly', leagueId,
+  });
+
+  it('a league_admin claim without an assignment grants nothing', async () => {
+    const league = await createLeague(productionApp(tokenFor(randomUUID(), ['superadmin'])));
+    const app = productionApp(tokenFor(randomUUID(), ['league_admin']));
+    const res = await request(app).post('/api/tournaments').send(newTournament(league.body.id));
+    expect(res.status).toBe(403);
+  });
+
+  it('an assignment grants admin rights in that league, whatever the token says', async () => {
+    const superadmin = productionApp(tokenFor(randomUUID(), ['superadmin']));
+    const league = await createLeague(superadmin);
+    const adminId = randomUUID();
+    const admin = productionApp(tokenFor(adminId, []));
+    await request(admin).get('/api/me/dashboard'); // provisions the player row
+    await request(superadmin).post(`/api/leagues/${league.body.id}/admins`).send({ playerId: adminId });
+
+    const res = await request(admin).post('/api/tournaments').send(newTournament(league.body.id));
     expect(res.status).toBe(201);
   });
 });
@@ -109,10 +137,40 @@ describe('authMode', () => {
     expect(() => assertSafeAuthConfig({ NODE_ENV: 'development', SKIP_AUTH: 'true' })).not.toThrow();
   });
 
-  it('maps token roles to a known role, defaulting to player', () => {
-    expect(roleFromClaims({ [`${NS}/roles`]: [] })).toBe('player');
-    expect(roleFromClaims({})).toBe('player');
-    expect(roleFromClaims({ [`${NS}/roles`]: ['admin'] })).toBe('player');
-    expect(roleFromClaims({ [`${NS}/roles`]: ['league_admin'] })).toBe('league_admin');
+  it('reads only superadmin from the token roles claim', () => {
+    expect(superadminFromClaims({ [`${NS}/roles`]: ['superadmin'] })).toBe(true);
+    expect(superadminFromClaims({ [`${NS}/roles`]: ['player', 'superadmin'] })).toBe(true);
+    expect(superadminFromClaims({ [`${NS}/roles`]: ['league_admin'] })).toBe(false);
+    expect(superadminFromClaims({ [`${NS}/roles`]: [] })).toBe(false);
+    expect(superadminFromClaims({})).toBe(false);
+  });
+});
+
+// KAN-12: requireTeamContext runs after the grants are loaded, so admins pass it.
+describe('Production chain: team membership check', () => {
+  const requireTeamContext = require('../middleware/requireTeamContext');
+  const { errorHandler } = require('../middleware/errorHandler');
+
+  function chain(claims) {
+    const app = express();
+    app.use(express.json());
+    app.use((req, res, next) => { req.auth = { payload: claims }; next(); });
+    app.use('/api', requirePlayer);
+    app.use('/api', loadAccessContext);
+    app.use('/api', requireTeamContext);
+    app.post('/api/probe', (req, res) => res.json({ ok: true }));
+    app.use(errorHandler);
+    return app;
+  }
+
+  it('a superadmin not on the team passes', async () => {
+    const res = await request(chain(tokenFor(randomUUID(), ['superadmin']))).post('/api/probe').send({ teamId: randomUUID() });
+    expect(res.status).toBe(200);
+  });
+
+  it('a player not on the team is rejected', async () => {
+    const res = await request(chain(tokenFor(randomUUID(), []))).post('/api/probe').send({ teamId: randomUUID() });
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('NOT_TEAM_MEMBER');
   });
 });

@@ -1,158 +1,67 @@
 // middleware/authorize.js
-// Permission-based route guard.
-// Role comes from resolveRoles middleware (req.player.role).
-// League scope comes from req.player.adminOfLeagues.
+// Permission-based route guard. Grants come from req.access (loadAccessContext):
+// superadmin from the token, league admin from league_admins rows.
 
 const logger = require('../config/logger');
 const { ForbiddenError } = require('../utils/errors');
+const { isLeagueAdmin, isAnyLeagueAdmin } = require('../utils/access');
+const { query } = require('../config/database');
 
 // Resolves the league ID relevant to the current request.
-// Checks params, body, and for tournament endpoints queries the DB.
+// Checks params and body, and for tournament endpoints looks up the tournament's league.
 async function resolveLeagueId(req) {
   if (req.params.leagueId) return req.params.leagueId;
   if (req.body?.leagueId) return req.body.leagueId;
 
   // For league routes using :id param (e.g., PUT /api/leagues/:id)
-  // Check if this is a league route by looking at baseUrl
   if (req.params.id && req.baseUrl?.includes('/leagues')) {
     return req.params.id;
   }
 
-  // Resolve tournament ID from params, body, or query
   const tournamentId = req.params.id || req.params.tournamentId || req.body?.tournamentId || req.query?.tournamentId;
-  if (tournamentId) {
-    const { query } = require('../config/database');
-    const result = await query(
-      'SELECT league_id FROM tournaments WHERE id = $1',
-      [tournamentId]
-    );
-    if (result.rows.length > 0) return result.rows[0].league_id;
-  }
-
-  return null;
+  if (!tournamentId) return null;
+  const result = await query('SELECT league_id FROM tournaments WHERE id = $1', [tournamentId]);
+  return result.rows[0]?.league_id ?? null;
 }
 
+const superadminOrAnyLeagueAdmin = (req) => req.access.superadmin || isAnyLeagueAdmin(req.access);
+
+const superadminOrAdminOfLeague = async (req) => {
+  if (req.access.superadmin) return true;
+  if (!isAnyLeagueAdmin(req.access)) return false;
+  return isLeagueAdmin(req.access, await resolveLeagueId(req));
+};
+
 const PERMISSIONS = {
-  'player:create': (req) => req.player.role === 'superadmin' || req.player.role === 'league_admin',
+  'player:create': superadminOrAnyLeagueAdmin,
 
   // Admins can edit any player; players can edit their own profile
-  'player:update': (req) => {
-    if (req.player.role === 'superadmin' || req.player.role === 'league_admin') return true;
-    return !!req.player.id && req.player.id === req.params.id;
-  },
+  'player:update': (req) => superadminOrAnyLeagueAdmin(req)
+    || (!!req.access.playerId && req.access.playerId === req.params.id),
 
-  'league:create': (req) => req.player.role === 'superadmin',
+  'league:create': (req) => req.access.superadmin,
+  'league:update': superadminOrAdminOfLeague,
+  'league:admin:manage': (req) => req.access.superadmin,
 
-  'league:update': async (req) => {
-    if (req.player.role === 'superadmin') return true;
-    if (req.player.role === 'league_admin') {
-      const leagueId = await resolveLeagueId(req);
-      return leagueId && req.player.adminOfLeagues.includes(leagueId);
-    }
-    return false;
-  },
+  'tournament:create': superadminOrAdminOfLeague,
+  'tournament:update': superadminOrAdminOfLeague,
+  'tournament:delete': superadminOrAdminOfLeague,
 
-  'league:admin:manage': (req) => req.player.role === 'superadmin',
+  'session:create': superadminOrAdminOfLeague,
+  'session:update': superadminOrAdminOfLeague,
 
-  'tournament:create': async (req) => {
-    if (req.player.role === 'superadmin') return true;
-    if (req.player.role === 'league_admin') {
-      const leagueId = await resolveLeagueId(req);
-      return leagueId && req.player.adminOfLeagues.includes(leagueId);
-    }
-    return false;
-  },
+  'schedule:generate': superadminOrAdminOfLeague,
+  'schedule:delete': superadminOrAdminOfLeague,
 
-  'tournament:update': async (req) => {
-    if (req.player.role === 'superadmin') return true;
-    if (req.player.role === 'league_admin') {
-      const leagueId = await resolveLeagueId(req);
-      return leagueId && req.player.adminOfLeagues.includes(leagueId);
-    }
-    return false;
-  },
+  // Score permissions — admins have full access; captains can submit for their team
+  'score:submit': (req) => superadminOrAnyLeagueAdmin(req) || req.teamPlayerRole === 'captain',
+  'score:update': superadminOrAnyLeagueAdmin,
+  'score:delete': superadminOrAnyLeagueAdmin,
 
-  'tournament:delete': async (req) => {
-    if (req.player.role === 'superadmin') return true;
-    if (req.player.role === 'league_admin') {
-      const leagueId = await resolveLeagueId(req);
-      return leagueId && req.player.adminOfLeagues.includes(leagueId);
-    }
-    return false;
-  },
+  'match:create': superadminOrAdminOfLeague,
+  'match:update': superadminOrAdminOfLeague,
 
-  'session:create': async (req) => {
-    if (req.player.role === 'superadmin') return true;
-    if (req.player.role === 'league_admin') {
-      const leagueId = await resolveLeagueId(req);
-      return leagueId && req.player.adminOfLeagues.includes(leagueId);
-    }
-    return false;
-  },
-
-  'session:update': async (req) => {
-    if (req.player.role === 'superadmin') return true;
-    if (req.player.role === 'league_admin') {
-      const leagueId = await resolveLeagueId(req);
-      return leagueId && req.player.adminOfLeagues.includes(leagueId);
-    }
-    return false;
-  },
-
-  'schedule:generate': async (req) => {
-    if (req.player.role === 'superadmin') return true;
-    if (req.player.role === 'league_admin') {
-      const leagueId = await resolveLeagueId(req);
-      return leagueId && req.player.adminOfLeagues.includes(leagueId);
-    }
-    return false;
-  },
-
-  'schedule:delete': async (req) => {
-    if (req.player.role === 'superadmin') return true;
-    if (req.player.role === 'league_admin') {
-      const leagueId = await resolveLeagueId(req);
-      return leagueId && req.player.adminOfLeagues.includes(leagueId);
-    }
-    return false;
-  },
-
-  // Score permissions — admin/league_admin have full access; captains can submit for their team
-  'score:submit': (req) => {
-    if (req.player.role === 'superadmin' || req.player.role === 'league_admin') return true;
-    return req.player.role === 'player' && req.teamPlayerRole === 'captain';
-  },
-
-  'score:update': (req) => {
-    return req.player.role === 'superadmin' || req.player.role === 'league_admin';
-  },
-
-  'score:delete': (req) => {
-    return req.player.role === 'superadmin' || req.player.role === 'league_admin';
-  },
-
-  // Match permissions
-  'match:create': async (req) => {
-    if (req.player.role === 'superadmin') return true;
-    if (req.player.role === 'league_admin') {
-      const leagueId = await resolveLeagueId(req);
-      return leagueId && req.player.adminOfLeagues.includes(leagueId);
-    }
-    return false;
-  },
-
-  'match:update': async (req) => {
-    if (req.player.role === 'superadmin') return true;
-    if (req.player.role === 'league_admin') {
-      const leagueId = await resolveLeagueId(req);
-      return leagueId && req.player.adminOfLeagues.includes(leagueId);
-    }
-    return false;
-  },
-
-  'statistics:update': (req) => {
-    return req.player.role === 'superadmin' || req.player.role === 'league_admin';
-  },
+  'statistics:update': superadminOrAnyLeagueAdmin,
 };
 
 function authorize(permission) {
@@ -167,8 +76,9 @@ function authorize(permission) {
       if (!allowed) {
         logger.warn({
           permission,
-          playerId: req.player?.id,
-          role: req.player?.role,
+          playerId: req.access?.playerId,
+          superadmin: req.access?.superadmin,
+          adminOfLeagues: req.access?.adminOfLeagues,
         }, 'Authorization denied');
         return next(new ForbiddenError());
       }
