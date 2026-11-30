@@ -3,6 +3,7 @@ require('dotenv').config({
   path: './.env.local'
 });
 const express = require('express');
+require('./utils/asyncErrors');
 const cors = require('cors');
 const rateLimit = require('express-rate-limit');
 const fs = require('fs');

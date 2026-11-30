@@ -15,6 +15,7 @@
 
 const { query } = require('../config/database');
 const logger = require('../config/logger');
+const { ForbiddenError } = require('../utils/errors');
 
 const PLAYER_ID_CLAIM = 'https://bowling-tournament-api.com/player_id';
 const PLAYER_EMAIL_CLAIM = 'https://bowling-tournament-api.com/player_email';
@@ -32,11 +33,12 @@ const requirePlayer = async (req, res, next) => {
     const playerName = req.auth?.payload?.[PLAYER_NAME_CLAIM];
 
     if (!playerId) {
-      return res.status(403).json({
-        error: 'Token is missing the player identity claim. '
+      return next(new ForbiddenError(
+        'Token is missing the player identity claim. '
           + 'Ensure the Auth0 Post-Login Action is deployed and the user '
           + 'has app_metadata.player_id set.',
-      });
+        'MISSING_PLAYER_CLAIM',
+      ));
     }
 
     // Check cache
@@ -65,7 +67,7 @@ const requirePlayer = async (req, res, next) => {
     next();
   } catch (error) {
     logger.error({ err: error, message: error.message, stack: error.stack }, 'requirePlayer: failed to resolve player identity');
-    res.status(500).json({ error: 'Failed to resolve player identity' });
+    next(error);
   }
 };
 
