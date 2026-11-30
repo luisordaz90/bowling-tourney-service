@@ -1,25 +1,25 @@
 // controllers/playerController.js
 const { randomUUID } = require('crypto');
 const { query, withTransaction } = require('../config/database');
+const { ConflictError, ValidationError, notFound } = require('../utils/errors');
 const { toCamelCase } = require('../utils/helpers');
 const management = require('../config/auth0-management');
-const logger = require('../config/logger');
 
-const createPlayer = async (req, res) => {
+const createPlayer = async (req, res, next) => {
   try {
     const { name, email, phone } = req.body;
 
     if (!name) {
-      return res.status(400).json({ error: 'Player name is required' });
+      throw new ValidationError('Player name is required');
     }
 
     if (!email) {
-      return res.status(400).json({ error: 'Player email is required for invitation' });
+      throw new ValidationError('Player email is required for invitation');
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
-      return res.status(400).json({ error: 'Invalid email format' });
+      throw new ValidationError('Invalid email format');
     }
 
     const playerId = randomUUID();
@@ -59,44 +59,40 @@ const createPlayer = async (req, res) => {
 
     res.status(201).json(toCamelCase(result.rows[0]));
   } catch (error) {
-    logger.error({ err: error, message: error.message }, 'Error creating player');
-
     if (error.code === '23505') {
       if (error.constraint === 'players_email_key') {
-        return res.status(400).json({ error: 'Email already exists' });
+        return next(new ConflictError('Email already exists', 'EMAIL_TAKEN'));
       }
     }
 
-    res.status(500).json({ error: 'Failed to create player' });
+    next(error);
   }
 };
 
-const getPlayers = async (req, res) => {
+const getPlayers = async (req, res, next) => {
   try {
     const result = await query('SELECT * FROM players ORDER BY name');
     res.json((result.rows));
   } catch (error) {
-    console.error('Error fetching players:', error);
-    res.status(500).json({ error: 'Failed to fetch players' });
+    next(error);
   }
 };
 
-const getPlayerById = async (req, res) => {
+const getPlayerById = async (req, res, next) => {
   try {
     const result = await query('SELECT * FROM players WHERE id = $1', [req.params.id]);
     
     if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Player not found' });
+      throw notFound('Player');
     }
     
     res.json((result.rows[0]));
   } catch (error) {
-    console.error('Error fetching player:', error);
-    res.status(500).json({ error: 'Failed to fetch player' });
+    next(error);
   }
 };
 
-const updatePlayer = async (req, res) => {
+const updatePlayer = async (req, res, next) => {
   try {
     const { name, email, phone } = req.body;
 
@@ -104,7 +100,7 @@ const updatePlayer = async (req, res) => {
     if (email) {
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(email)) {
-        return res.status(400).json({ error: 'Invalid email format' });
+        throw new ValidationError('Invalid email format');
       }
     }
 
@@ -126,7 +122,7 @@ const updatePlayer = async (req, res) => {
     }
 
     if (updateFields.length === 0) {
-      return res.status(400).json({ error: 'No fields to update' });
+      throw new ValidationError('No fields to update');
     }
 
     updateFields.push(`updated_at = CURRENT_TIMESTAMP`);
@@ -138,31 +134,29 @@ const updatePlayer = async (req, res) => {
     );
 
     if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Player not found' });
+      throw notFound('Player');
     }
 
     res.json((result.rows[0]));
   } catch (error) {
-    console.error('Error updating player:', error);
-    
     // Handle unique constraint violations
     if (error.code === '23505') {
       if (error.constraint === 'players_email_key') {
-        return res.status(400).json({ error: 'Email already exists' });
+        return next(new ConflictError('Email already exists', 'EMAIL_TAKEN'));
       }
     }
-    
-    res.status(500).json({ error: 'Failed to update player' });
+
+    next(error);
   }
 };
 
-const deletePlayer = async (req, res) => {
+const deletePlayer = async (req, res, next) => {
   try {
     await withTransaction(async (client) => {
       // Check if player exists
       const playerResult = await client.query('SELECT id FROM players WHERE id = $1', [req.params.id]);
       if (playerResult.rows.length === 0) {
-        throw new Error('Player not found');
+        throw notFound('Player');
       }
 
       // Check if player has recorded scores
@@ -172,7 +166,7 @@ const deletePlayer = async (req, res) => {
       );
 
       if (parseInt(scoresResult.rows[0].count) > 0) {
-        throw new Error('Cannot delete player with recorded scores. Player data is needed for historical records.');
+        throw new ConflictError('Cannot delete player with recorded scores. Player data is needed for historical records.', 'PLAYER_HAS_SCORES');
       }
 
       // Delete the player (cascade will handle related records)
@@ -181,30 +175,20 @@ const deletePlayer = async (req, res) => {
 
     res.status(204).send();
   } catch (error) {
-    console.error('Error deleting player:', error);
-    
-    if (error.message === 'Player not found') {
-      return res.status(404).json({ error: error.message });
-    }
-    
-    if (error.message.includes('Cannot delete player with recorded scores')) {
-      return res.status(400).json({ error: error.message });
-    }
-    
-    res.status(500).json({ error: 'Failed to delete player' });
+    next(error);
   }
 };
 
 // Player-centric endpoints
 
-const getPlayerDashboard = async (req, res) => {
+const getPlayerDashboard = async (req, res, next) => {
   try {
     const playerId = req.params.playerId;
     
     // Check if player exists
     const playerResult = await query('SELECT * FROM players WHERE id = $1', [playerId]);
     if (playerResult.rows.length === 0) {
-      return res.status(404).json({ error: 'Player not found' });
+      throw notFound('Player');
     }
     
     const player = playerResult.rows[0];
@@ -277,12 +261,11 @@ const getPlayerDashboard = async (req, res) => {
     
     res.json(dashboard);
   } catch (error) {
-    console.error('Error fetching player dashboard:', error);
-    res.status(500).json({ error: 'Failed to fetch player dashboard' });
+    next(error);
   }
 };
 
-const getPlayerTeams = async (req, res) => {
+const getPlayerTeams = async (req, res, next) => {
   try {
     const playerId = req.params.playerId;
     const { tournamentId, status, includeInactive } = req.query;
@@ -290,7 +273,7 @@ const getPlayerTeams = async (req, res) => {
     // Check if player exists
     const playerResult = await query('SELECT id FROM players WHERE id = $1', [playerId]);
     if (playerResult.rows.length === 0) {
-      return res.status(404).json({ error: 'Player not found' });
+      throw notFound('Player');
     }
     
     let queryText = `
@@ -326,12 +309,11 @@ const getPlayerTeams = async (req, res) => {
     const result = await query(queryText, queryParams);
     res.json(toCamelCase(result.rows));
   } catch (error) {
-    console.error('Error fetching player teams:', error);
-    res.status(500).json({ error: 'Failed to fetch player teams' });
+    next(error);
   }
 };
 
-const getPlayerStatistics = async (req, res) => {
+const getPlayerStatistics = async (req, res, next) => {
   try {
     const playerId = req.params.playerId;
     const { tournamentId, status } = req.query;
@@ -339,7 +321,7 @@ const getPlayerStatistics = async (req, res) => {
     // Check if player exists
     const playerResult = await query('SELECT id FROM players WHERE id = $1', [playerId]);
     if (playerResult.rows.length === 0) {
-      return res.status(404).json({ error: 'Player not found' });
+      throw notFound('Player');
     }
     
     let queryText = `
@@ -368,8 +350,7 @@ const getPlayerStatistics = async (req, res) => {
     const result = await query(queryText, queryParams);
     res.json(toCamelCase(result.rows));
   } catch (error) {
-    console.error('Error fetching player statistics:', error);
-    res.status(500).json({ error: 'Failed to fetch player statistics' });
+    next(error);
   }
 };
 

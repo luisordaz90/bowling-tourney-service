@@ -1,9 +1,10 @@
 // controllers/tournamentController.js
 // Tournament CRUD operations only.
 const { query, withTransaction } = require('../config/database');
+const { ValidationError, missingReference, notFound } = require('../utils/errors');
 const { toCamelCase } = require('../utils/helpers');
 
-const createTournament = async (req, res) => {
+const createTournament = async (req, res, next) => {
   try {
     const { name, description, startDate, endDate, maxTeams, totalSessions, sessionType, leagueId,
             scheduleType, rankingMethod, scoringConfig, season, year, lineupSize,
@@ -11,15 +12,13 @@ const createTournament = async (req, res) => {
             hdcpBase, hdcpPercentage, gamesPerSession } = req.body;
 
     if (!name || !startDate || !endDate || !maxTeams || !totalSessions || !sessionType || !leagueId) {
-      return res.status(400).json({
-        error: 'Name, start date, end date, max teams, total sessions, session type, and league ID are required'
-      });
+      throw new ValidationError('Name, start date, end date, max teams, total sessions, session type, and league ID are required');
     }
 
     // Validate league exists
     const leagueResult = await query('SELECT id FROM leagues WHERE id = $1', [leagueId]);
     if (leagueResult.rows.length === 0) {
-      return res.status(400).json({ error: 'Invalid league ID' });
+      throw missingReference('League');
     }
 
     // Build scoring_config: prefer explicit scoringConfig, fall back to legacy fields, then defaults
@@ -57,12 +56,11 @@ const createTournament = async (req, res) => {
 
     res.status(201).json(toCamelCase(result.rows[0]));
   } catch (error) {
-    console.error('Error creating tournament:', error);
-    res.status(500).json({ error: 'Failed to create tournament' });
+    next(error);
   }
 };
 
-const getAllTournaments = async (req, res) => {
+const getAllTournaments = async (req, res, next) => {
   try {
     const { leagueId } = req.query;
     let sql = `SELECT t.*,
@@ -78,12 +76,11 @@ const getAllTournaments = async (req, res) => {
     const result = await query(sql, params);
     res.json(toCamelCase(result.rows));
   } catch (error) {
-    console.error('Error fetching tournaments:', error);
-    res.status(500).json({ error: 'Failed to fetch tournaments' });
+    next(error);
   }
 };
 
-const getTournamentById = async (req, res) => {
+const getTournamentById = async (req, res, next) => {
   try {
     const result = await query(
       `SELECT t.*,
@@ -94,23 +91,22 @@ const getTournamentById = async (req, res) => {
     );
 
     if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Tournament not found' });
+      throw notFound('Tournament');
     }
 
     res.json(toCamelCase(result.rows[0]));
   } catch (error) {
-    console.error('Error fetching tournament:', error);
-    res.status(500).json({ error: 'Failed to fetch tournament' });
+    next(error);
   }
 };
 
-const updateTournament = async (req, res) => {
+const updateTournament = async (req, res, next) => {
   try {
     const { name, description, startDate, endDate, maxTeams, totalSessions, sessionType, status, sessionsCompleted } = req.body;
 
     // Validate status if provided
     if (status && !['draft', 'active', 'completed', 'cancelled'].includes(status)) {
-      return res.status(400).json({ error: 'Invalid tournament status' });
+      throw new ValidationError('Invalid tournament status');
     }
 
     const updateFields = [];
@@ -155,7 +151,7 @@ const updateTournament = async (req, res) => {
     }
 
     if (updateFields.length === 0) {
-      return res.status(400).json({ error: 'No fields to update' });
+      throw new ValidationError('No fields to update');
     }
 
     updateFields.push(`updated_at = CURRENT_TIMESTAMP`);
@@ -167,24 +163,23 @@ const updateTournament = async (req, res) => {
     );
 
     if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Tournament not found' });
+      throw notFound('Tournament');
     }
 
     res.json(toCamelCase(result.rows[0]));
   } catch (error) {
-    console.error('Error updating tournament:', error);
-    res.status(500).json({ error: 'Failed to update tournament' });
+    next(error);
   }
 };
 
-const deleteTournament = async (req, res) => {
+const deleteTournament = async (req, res, next) => {
   try {
     await withTransaction(async (client) => {
       // Check if tournament exists
       const tournamentResult = await client.query('SELECT id FROM tournaments WHERE id = $1', [req.params.id]);
 
       if (tournamentResult.rows.length === 0) {
-        throw new Error('Tournament not found');
+        throw notFound('Tournament');
       }
 
       // Delete tournament (cascade will handle related records)
@@ -193,11 +188,7 @@ const deleteTournament = async (req, res) => {
 
     res.status(204).send();
   } catch (error) {
-    console.error('Error deleting tournament:', error);
-    if (error.message === 'Tournament not found') {
-      return res.status(404).json({ error: error.message });
-    }
-    res.status(500).json({ error: 'Failed to delete tournament' });
+    next(error);
   }
 };
 

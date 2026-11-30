@@ -1,16 +1,16 @@
 // controllers/leagueAdminController.js
 const { query } = require('../config/database');
-const logger = require('../config/logger');
+const { ConflictError, ValidationError, notFound } = require('../utils/errors');
 const { currentPlayerId } = require('../utils/authMode');
 
-const assignLeagueAdmin = async (req, res) => {
+const assignLeagueAdmin = async (req, res, next) => {
   try {
     const { leagueId } = req.params;
     const { playerId } = req.body;
     const assignedBy = currentPlayerId(req);
 
     if (!playerId) {
-      return res.status(400).json({ error: 'playerId is required' });
+      throw new ValidationError('playerId is required');
     }
 
     const result = await query(
@@ -23,14 +23,13 @@ const assignLeagueAdmin = async (req, res) => {
     res.status(201).json(result.rows[0]);
   } catch (error) {
     if (error.code === '23505') {
-      return res.status(409).json({ error: 'Player is already an admin for this league' });
+      return next(new ConflictError('Player is already an admin for this league', 'ALREADY_LEAGUE_ADMIN'));
     }
-    logger.error('Error assigning league admin:', error);
-    res.status(500).json({ error: 'Failed to assign league admin' });
+    next(error);
   }
 };
 
-const removeLeagueAdmin = async (req, res) => {
+const removeLeagueAdmin = async (req, res, next) => {
   try {
     const { leagueId, playerId } = req.params;
 
@@ -40,13 +39,12 @@ const removeLeagueAdmin = async (req, res) => {
     );
 
     if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'League admin assignment not found' });
+      throw notFound('League admin assignment');
     }
 
     res.status(200).json({ message: 'League admin removed' });
   } catch (error) {
-    logger.error('Error removing league admin:', error);
-    res.status(500).json({ error: 'Failed to remove league admin' });
+    next(error);
   }
 };
 
