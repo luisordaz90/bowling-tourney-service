@@ -18,8 +18,8 @@ info:
        variants that depend on data (e.g. tournament format) use a discriminator field.
     3. **Errors** are `{ "error": "<message>", "code": "<MACHINE_CODE>", "details"?: {...} }`.
        `400` invalid input · `401` unauthenticated · `403` forbidden · `404` the resource in
-       the URL doesn't exist · `409` conflicts with the current state or a rule · `500` internal.
-       (Legacy: `code` is not sent yet.)
+       the URL (path or query) doesn't exist; unknown IDs in the body are `400` · `409` conflicts with the
+       current state or a rule · `500` internal (the message never contains internal details).
     4. **DELETE** returns `204` with no body.
     5. **camelCase** keys in requests and responses, including nested objects.
        (Legacy: `scoringConfig` on tournament create is read with snake_case keys, see `ScoringConfigInput`.)
@@ -1930,7 +1930,7 @@ components:
     # ── Common ────────────────────────────────────────────────────────────────
     Error:
       type: object
-      required: [error]
+      required: [error, code]
       properties:
         error: { type: string, description: Human-readable message }
         code: { type: string, description: 'Machine-readable error code, e.g. `TOURNAMENT_NOT_FOUND`' }

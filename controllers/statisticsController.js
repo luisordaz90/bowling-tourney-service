@@ -1,15 +1,15 @@
 // controllers/statisticsController.js
 const { query } = require('../config/database');
-const logger = require('../config/logger');
+const { missingReference, notFound } = require('../utils/errors');
 
-const getStandings = async (req, res) => {
+const getStandings = async (req, res, next) => {
   try {
     const tournamentResult = await query(
       'SELECT id, ranking_method FROM tournaments WHERE id = $1',
       [req.params.tournamentId]
     );
     if (tournamentResult.rows.length === 0) {
-      return res.status(404).json({ error: 'Tournament not found' });
+      throw notFound('Tournament');
     }
 
     const { ranking_method } = tournamentResult.rows[0];
@@ -75,16 +75,15 @@ const getStandings = async (req, res) => {
       rank: parseInt(row.current_rank)
     })));
   } catch (error) {
-    logger.error('Error fetching standings:', error);
-    res.status(500).json({ error: 'Failed to get standings' });
+    next(error);
   }
 };
 
-const getStatistics = async (req, res) => {
+const getStatistics = async (req, res, next) => {
   try {
     const tournamentResult = await query('SELECT id FROM tournaments WHERE id = $1', [req.params.tournamentId]);
     if (tournamentResult.rows.length === 0) {
-      return res.status(404).json({ error: 'Tournament not found' });
+      throw notFound('Tournament');
     }
 
     const statsResult = await query(
@@ -135,20 +134,19 @@ const getStatistics = async (req, res) => {
       }
     });
   } catch (error) {
-    logger.error('Error fetching statistics:', error);
-    res.status(500).json({ error: 'Failed to get statistics' });
+    next(error);
   }
 };
 
-const getPlayerTournamentStatistics = async (req, res) => {
+const getPlayerTournamentStatistics = async (req, res, next) => {
   try {
     const { tournamentId, playerId } = req.params;
 
     const tournamentResult = await query('SELECT id FROM tournaments WHERE id = $1', [tournamentId]);
     const playerResult     = await query('SELECT id FROM players WHERE id = $1', [playerId]);
 
-    if (tournamentResult.rows.length === 0) return res.status(404).json({ error: 'Tournament not found' });
-    if (playerResult.rows.length === 0)     return res.status(404).json({ error: 'Player not found' });
+    if (tournamentResult.rows.length === 0) throw notFound('Tournament');
+    if (playerResult.rows.length === 0)     throw notFound('Player');
 
     const statsResult = await query(
       `SELECT
@@ -201,20 +199,19 @@ const getPlayerTournamentStatistics = async (req, res) => {
       currentHandicap
     });
   } catch (error) {
-    logger.error('Error fetching player statistics:', error);
-    res.status(500).json({ error: 'Failed to get player statistics' });
+    next(error);
   }
 };
 
-const getTeamTournamentStatistics = async (req, res) => {
+const getTeamTournamentStatistics = async (req, res, next) => {
   try {
     const { tournamentId, teamId } = req.params;
 
     const tournamentResult = await query('SELECT id FROM tournaments WHERE id = $1', [tournamentId]);
     const teamResult       = await query('SELECT id FROM teams WHERE id = $1', [teamId]);
 
-    if (tournamentResult.rows.length === 0) return res.status(404).json({ error: 'Tournament not found' });
-    if (teamResult.rows.length === 0)       return res.status(404).json({ error: 'Team not found' });
+    if (tournamentResult.rows.length === 0) throw notFound('Tournament');
+    if (teamResult.rows.length === 0)       throw notFound('Team');
 
     const statsResult = await query(
       `SELECT
@@ -269,16 +266,15 @@ const getTeamTournamentStatistics = async (req, res) => {
       }
     });
   } catch (error) {
-    logger.error('Error fetching team statistics:', error);
-    res.status(500).json({ error: 'Failed to get team statistics' });
+    next(error);
   }
 };
 
-const getTournamentPlayersStatistics = async (req, res) => {
+const getTournamentPlayersStatistics = async (req, res, next) => {
   try {
     const tournamentResult = await query('SELECT id FROM tournaments WHERE id = $1', [req.params.tournamentId]);
     if (tournamentResult.rows.length === 0) {
-      return res.status(404).json({ error: 'Tournament not found' });
+      throw notFound('Tournament');
     }
 
     const result = await query(
@@ -315,16 +311,15 @@ const getTournamentPlayersStatistics = async (req, res) => {
       matchesContributedToWin: parseInt(row.matches_contributed_to_win || 0)
     })));
   } catch (error) {
-    logger.error('Error fetching tournament player statistics:', error);
-    res.status(500).json({ error: 'Failed to get player statistics' });
+    next(error);
   }
 };
 
-const getTournamentTeamsStatistics = async (req, res) => {
+const getTournamentTeamsStatistics = async (req, res, next) => {
   try {
     const tournamentResult = await query('SELECT id FROM tournaments WHERE id = $1', [req.params.tournamentId]);
     if (tournamentResult.rows.length === 0) {
-      return res.status(404).json({ error: 'Tournament not found' });
+      throw notFound('Tournament');
     }
 
     const result = await query(
@@ -356,12 +351,11 @@ const getTournamentTeamsStatistics = async (req, res) => {
       rankPosition: parseInt(row.rank_position)
     })));
   } catch (error) {
-    logger.error('Error fetching tournament team statistics:', error);
-    res.status(500).json({ error: 'Failed to get team statistics' });
+    next(error);
   }
 };
 
-const updatePlayerStatistics = async (req, res) => {
+const updatePlayerStatistics = async (req, res, next) => {
   try {
     const { playerId, tournamentId } = req.params;
     const { teamId, gamesPlayed, totalPins, currentAverage, highestGame, highestSeries, matchesPlayed } = req.body;
@@ -369,8 +363,8 @@ const updatePlayerStatistics = async (req, res) => {
     const playerResult     = await query('SELECT id FROM players WHERE id = $1', [playerId]);
     const tournamentResult = await query('SELECT id FROM tournaments WHERE id = $1', [tournamentId]);
 
-    if (playerResult.rows.length === 0)     return res.status(404).json({ error: 'Player not found' });
-    if (tournamentResult.rows.length === 0) return res.status(404).json({ error: 'Tournament not found' });
+    if (playerResult.rows.length === 0)     throw notFound('Player');
+    if (tournamentResult.rows.length === 0) throw req.tournamentIdFromBody ? missingReference('Tournament') : notFound('Tournament');
 
     const result = await query(
       `INSERT INTO player_statistics
@@ -393,12 +387,11 @@ const updatePlayerStatistics = async (req, res) => {
 
     return res.status(200).json(result.rows[0]);
   } catch (error) {
-    logger.error('Error updating player statistics:', error);
-    res.status(500).json({ error: 'Failed to update player statistics' });
+    next(error);
   }
 };
 
-const updateTeamStatistics = async (req, res) => {
+const updateTeamStatistics = async (req, res, next) => {
   try {
     const { teamId, tournamentId } = req.params;
     const { totalMatchesPlayed, matchesWon, matchesLost, totalTeamScore, teamAverage,
@@ -407,8 +400,8 @@ const updateTeamStatistics = async (req, res) => {
     const teamResult       = await query('SELECT id FROM teams WHERE id = $1', [teamId]);
     const tournamentResult = await query('SELECT id FROM tournaments WHERE id = $1', [tournamentId]);
 
-    if (teamResult.rows.length === 0)       return res.status(404).json({ error: 'Team not found' });
-    if (tournamentResult.rows.length === 0) return res.status(404).json({ error: 'Tournament not found' });
+    if (teamResult.rows.length === 0)       throw notFound('Team');
+    if (tournamentResult.rows.length === 0) throw req.tournamentIdFromBody ? missingReference('Tournament') : notFound('Tournament');
 
     const result = await query(
       `INSERT INTO team_statistics
@@ -434,8 +427,7 @@ const updateTeamStatistics = async (req, res) => {
 
     return res.status(200).json(result.rows[0]);
   } catch (error) {
-    logger.error('Error updating team statistics:', error);
-    res.status(500).json({ error: 'Failed to update team statistics' });
+    next(error);
   }
 };
 
