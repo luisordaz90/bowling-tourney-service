@@ -7,4 +7,8 @@ const isLeagueAdmin = (access, leagueId) => !!leagueId && access.adminOfLeagues.
 // (KAN-62 / KAN-67 / KAN-13 scope them to the resource's league).
 const isAnyLeagueAdmin = access => access.adminOfLeagues.length > 0;
 
-module.exports = { isLeagueAdmin, isAnyLeagueAdmin };
+// The caller's active roster role on a team in a tournament, or null.
+const rosterRole = (access, teamId, tournamentId) => access.memberships
+  .find(m => m.teamId === teamId && m.tournamentId === tournamentId && m.isActive)?.role ?? null;
+
+module.exports = { isLeagueAdmin, isAnyLeagueAdmin, rosterRole };

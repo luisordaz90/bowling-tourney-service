@@ -5,7 +5,7 @@
 const logger = require('../config/logger');
 const { ForbiddenError } = require('../utils/errors');
 const { isLeagueAdmin, isAnyLeagueAdmin } = require('../utils/access');
-const { query } = require('../config/database');
+const owners = require('../utils/owners');
 
 // Resolves the league ID relevant to the current request.
 // Checks params and body, and for tournament endpoints looks up the tournament's league.
@@ -19,9 +19,7 @@ async function resolveLeagueId(req) {
   }
 
   const tournamentId = req.params.id || req.params.tournamentId || req.body?.tournamentId || req.query?.tournamentId;
-  if (!tournamentId) return null;
-  const result = await query('SELECT league_id FROM tournaments WHERE id = $1', [tournamentId]);
-  return result.rows[0]?.league_id ?? null;
+  return (await owners.tournament(tournamentId))?.leagueId ?? null;
 }
 
 const superadminOrAnyLeagueAdmin = (req) => req.access.superadmin || isAnyLeagueAdmin(req.access);
