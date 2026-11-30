@@ -1,12 +1,9 @@
 // controllers/meController.js
 // Endpoints that resolve the player from req.player (set by requirePlayer middleware).
-// In test env (no JWT), we fall back to a X-Player-Id header for testability.
+// With JWT auth off (tests, SKIP_AUTH=true), the X-Player-Id header stands in for it.
 const { query } = require('../config/database');
 const { toCamelCase } = require('../utils/helpers');
-
-function resolvePlayerId(req) {
-  return req.player?.id ?? req.headers['x-player-id'] ?? null;
-}
+const { currentPlayerId: resolvePlayerId } = require('../utils/authMode');
 
 const getMyTeams = async (req, res) => {
   try {
