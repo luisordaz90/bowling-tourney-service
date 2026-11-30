@@ -75,7 +75,13 @@ function mountedRoutes(app) {
   const routes = {};
   const add = (method, fullPath, stack) => {
     const key = `${method.toUpperCase()} ${toOasPath(fullPath)}`;
-    if (!routes[key]) routes[key] = { deprecated: stack.some(l => isDeprecateMiddleware(l.handle)) };
+    if (!routes[key]) {
+      routes[key] = { deprecated: stack.some(l => isDeprecateMiddleware(l.handle)) };
+      // Non-enumerable so route-parity comparisons stay { deprecated } only.
+      Object.defineProperty(routes[key], 'permission', {
+        value: stack.find(l => l.handle.permission)?.handle.permission ?? null,
+      });
+    }
   };
   for (const layer of app._router.stack) {
     if (layer.route) {

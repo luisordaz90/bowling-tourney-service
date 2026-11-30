@@ -63,7 +63,7 @@ const PERMISSIONS = {
 };
 
 function authorize(permission) {
-  return async (req, res, next) => {
+  const guard = async (req, res, next) => {
     const check = PERMISSIONS[permission];
     if (!check) {
       return next(new Error(`Unknown permission requested: ${permission}`));
@@ -85,6 +85,9 @@ function authorize(permission) {
       next(error);
     }
   };
+  // Lets tests/write-routes-authorized.test.js find the guard on each route.
+  guard.permission = permission;
+  return guard;
 }
 
 module.exports = authorize;
