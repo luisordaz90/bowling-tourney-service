@@ -202,7 +202,7 @@ describe('Captain score submission auth', () => {
     expect(res.status).toBe(201);
   });
 
-  it('score for player not on roster → 400', async () => {
+  it('score for player not on roster → 409', async () => {
     const ti = homeIdx();
     const otherTi = awayIdx();
     const captainId = ids.captains[ti];
@@ -212,7 +212,8 @@ describe('Captain score submission auth', () => {
       'X-User-Role': 'player',
       'X-Player-Id': captainId,
     });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('PLAYER_NOT_ON_ROSTER');
     expect(res.body.error).toMatch(/not an active member/i);
   });
 });

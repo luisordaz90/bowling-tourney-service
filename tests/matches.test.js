@@ -98,7 +98,7 @@ describe('Match score recording', () => {
     expect(res.body.matchId).not.toBeNull();
   });
 
-  it('rejects a duplicate player score entry with 400', async () => {
+  it('rejects a duplicate player score entry with 409', async () => {
     const res = await request(app)
       .post(`/api/tournaments/${tournamentId}/sessions/${sessionNumber}/scores`)
       .send({
@@ -107,7 +107,8 @@ describe('Match score recording', () => {
         scores: [150, 160, 170],
       });
 
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('SCORE_ALREADY_RECORDED');
     expect(res.body.error).toMatch(/already recorded/i);
   });
 
@@ -220,5 +221,30 @@ describe('Match score delete (DELETE)', () => {
       .send({ teamId: homeTeamId });
 
     expect(res.status).toBe(404);
+  });
+});
+
+// Flat wrappers must pass `next` through, or a handler's error becomes a 500.
+describe('Errors through the flat match and score routes', () => {
+  const unknown = '00000000-0000-4000-8000-000000000000';
+
+  it('GET /api/matches with an unknown tournament in the query → 404', async () => {
+    const res = await request(app).get(`/api/matches?tournamentId=${unknown}`);
+    expect(res.status).toBe(404);
+    expect(res.body.code).toBe('TOURNAMENT_NOT_FOUND');
+  });
+
+  it('POST /api/matches with an unknown tournament in the body → 400', async () => {
+    const res = await request(app).post('/api/matches')
+      .send({ tournamentId: unknown, homeTeamId: homeTeamId, awayTeamId: awayTeamId });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('TOURNAMENT_NOT_FOUND');
+  });
+
+  it('POST /api/scores with an unknown session in the body → 400', async () => {
+    const res = await request(app).post('/api/scores')
+      .send({ tournamentId, sessionNumber: 99, playerId: homePlayerId, teamId: homeTeamId, scores: [150, 160, 170] });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('SESSION_NOT_FOUND');
   });
 });

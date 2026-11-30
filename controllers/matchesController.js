@@ -1,8 +1,8 @@
 // controllers/matchesController.js
 const { query, withTransaction } = require('../config/database');
-const logger = require('../config/logger');
+const { ConflictError, ValidationError, missingReference, notFound } = require('../utils/errors');
 
-const getMatchById = async (req, res) => {
+const getMatchById = async (req, res, next) => {
   try {
     const result = await query(
       `SELECT m.*, ht.name as home_team_name, at.name as away_team_name, wt.name as winner_team_name,
@@ -22,7 +22,7 @@ const getMatchById = async (req, res) => {
     );
 
     if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Match not found' });
+      throw notFound('Match');
     }
 
     const match = result.rows[0];
@@ -47,17 +47,16 @@ const getMatchById = async (req, res) => {
       } : null
     });
   } catch (error) {
-    logger.error('Error fetching match:', error);
-    res.status(500).json({ error: 'Failed to fetch match' });
+    next(error);
   }
 };
 
-const updateMatchStatus = async (req, res) => {
+const updateMatchStatus = async (req, res, next) => {
   try {
     const { status } = req.body;
 
     if (!['scheduled', 'in_progress', 'completed', 'cancelled', 'postponed'].includes(status)) {
-      return res.status(400).json({ error: 'Invalid status' });
+      throw new ValidationError('Invalid status');
     }
 
     const result = await query(
@@ -66,18 +65,17 @@ const updateMatchStatus = async (req, res) => {
     );
 
     if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Match not found' });
+      throw notFound('Match');
     }
 
     res.json(result.rows[0]);
   } catch (error) {
-    logger.error('Error updating match status:', error);
-    res.status(500).json({ error: 'Failed to update match status' });
+    next(error);
   }
 };
 
 // Returns per-player aggregated scores for a match (one object per player).
-const getPlayersMatchScore = async (req, res) => {
+const getPlayersMatchScore = async (req, res, next) => {
   try {
     const result = await query(
       `SELECT
@@ -98,19 +96,18 @@ const getPlayersMatchScore = async (req, res) => {
     );
     res.json(result.rows);
   } catch (error) {
-    logger.error('Error fetching player match scores:', error);
-    res.status(500).json({ error: 'Failed to fetch player match scores' });
+    next(error);
   }
 };
 
 // Computes team-level totals from scores, triggers point calculation when both
 // teams have submitted all games, and updates match/team statistics.
-const calculateTeamScoreInMatch = async (req, res) => {
+const calculateTeamScoreInMatch = async (req, res, next) => {
   try {
     const { teamId } = req.body;
 
     if (!teamId) {
-      return res.status(400).json({ error: 'Team ID is required' });
+      throw new ValidationError('Team ID is required');
     }
 
     const { tryCompleteMatch } = require('../utils/matchLifecycle');
@@ -124,13 +121,13 @@ const calculateTeamScoreInMatch = async (req, res) => {
         [req.params.matchId]
       );
       if (matchResult.rows.length === 0) {
-        throw Object.assign(new Error('Match not found'), { status: 400 });
+        throw notFound('Match');
       }
       const match = matchResult.rows[0];
       const gamesPerSession = match.games_per_session;
 
       if (teamId !== match.home_team_id && teamId !== match.away_team_id) {
-        throw Object.assign(new Error('Team is not part of this match'), { status: 400 });
+        throw new ValidationError('Team is not part of this match', 'TEAM_NOT_IN_MATCH');
       }
 
       // Compute team totals from scores
@@ -146,7 +143,7 @@ const calculateTeamScoreInMatch = async (req, res) => {
       );
 
       if (!teamScoreResult.rows[0].games_played || parseInt(teamScoreResult.rows[0].games_played) === 0) {
-        throw Object.assign(new Error('No player scores found for this team in this match'), { status: 400 });
+        throw new ConflictError('No player scores found for this team in this match', 'NO_SCORES_FOR_TEAM');
       }
 
       const teamScore = teamScoreResult.rows[0];
@@ -165,16 +162,12 @@ const calculateTeamScoreInMatch = async (req, res) => {
     });
     res.status(201).json(payload);
   } catch (error) {
-    logger.error('Error calculating team match score:', error);
-    if (error.status) {
-      return res.status(error.status).json({ error: error.message });
-    }
-    res.status(500).json({ error: 'Failed to calculate team match score' });
+    next(error);
   }
 };
 
 // Returns computed team totals for a match (derived from scores, not stored).
-const getTeamsScoreInMatch = async (req, res) => {
+const getTeamsScoreInMatch = async (req, res, next) => {
   try {
     const result = await query(
       `SELECT
@@ -194,27 +187,26 @@ const getTeamsScoreInMatch = async (req, res) => {
     );
     res.json(result.rows);
   } catch (error) {
-    logger.error('Error fetching team match scores:', error);
-    res.status(500).json({ error: 'Failed to fetch team match scores' });
+    next(error);
   }
 };
 
-const createMatch = async (req, res) => {
+const createMatch = async (req, res, next) => {
   try {
     const { homeTeamId, awayTeamId, sessionId, sessionNumber, matchDate, matchName } = req.body;
 
     if (!homeTeamId || !awayTeamId) {
-      return res.status(400).json({ error: 'Home team ID and away team ID are required' });
+      throw new ValidationError('Home team ID and away team ID are required');
     }
 
     if (homeTeamId === awayTeamId) {
-      return res.status(400).json({ error: 'Home team and away team cannot be the same' });
+      throw new ValidationError('Home team and away team cannot be the same');
     }
 
     const payload = await withTransaction(async (client) => {
       const tournamentResult = await client.query('SELECT id FROM tournaments WHERE id = $1', [req.params.tournamentId]);
       if (tournamentResult.rows.length === 0) {
-        throw Object.assign(new Error('Tournament not found'), { status: 400 });
+        throw req.tournamentIdFromBody ? missingReference('Tournament') : notFound('Tournament');
       }
 
       const homeTeamResult = await client.query(
@@ -227,7 +219,7 @@ const createMatch = async (req, res) => {
       );
 
       if (homeTeamResult.rows.length === 0 || awayTeamResult.rows.length === 0) {
-        throw Object.assign(new Error('Both teams must be registered in the tournament'), { status: 400 });
+        throw new ConflictError('Both teams must be registered in the tournament', 'TEAM_NOT_REGISTERED');
       }
 
       const matchResult = await client.query(
@@ -243,17 +235,13 @@ const createMatch = async (req, res) => {
     });
     res.status(201).json(payload);
   } catch (error) {
-    logger.error('Error creating match:', error);
-    if (error.status) {
-      return res.status(error.status).json({ error: error.message });
-    }
-    res.status(500).json({ error: 'Failed to create match' });
+    next(error);
   }
 };
 
 
 // Legacy alias
-const addTeamScoreInMatch = (req, res) => calculateTeamScoreInMatch(req, res);
+const addTeamScoreInMatch = (req, res, next) => calculateTeamScoreInMatch(req, res, next);
 
 module.exports = {
   getMatchById,

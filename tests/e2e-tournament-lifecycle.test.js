@@ -512,7 +512,7 @@ describe('E2E: Full Tournament Lifecycle', () => {
         ids.pairedTournament, 1,
         pid(0), rtId, [180, 180, 180]
       );
-      expect(res.status).toBe(400);
+      expect(res.status).toBe(409);
       expect(res.body.error).toMatch(/already recorded/i);
     });
 

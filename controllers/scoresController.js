@@ -3,24 +3,28 @@
 // All endpoints are session-scoped: /tournaments/:tournamentId/sessions/:sessionNumber/scores
 // For paired format, the match is resolved internally from teamId + session.
 const { query, withTransaction } = require('../config/database');
-const logger = require('../config/logger');
+const { ConflictError, NotFoundError, ValidationError, missingReference, notFound } = require('../utils/errors');
 const { validateScore } = require('../utils/helpers');
 
 // ── Shared helpers ────────────────────────────────────────────────────────────
 
-async function lookupTournamentAndSession(tournamentId, sessionNumber) {
+// fromBody: the flat routes take tournamentId/sessionNumber from the body (shimmed into
+// req.params). An unknown one there is an invalid reference (400); on the nested routes
+// and in query strings it is the URL's resource (404).
+async function lookupTournamentAndSession(tournamentId, sessionNumber, fromBody = false) {
+  const missing = resource => (fromBody ? missingReference(resource) : notFound(resource));
   const tournamentResult = await query(
     'SELECT id, schedule_type, (scoring_config->>\'games_per_session\')::int AS games_per_session, lineup_size FROM tournaments WHERE id = $1',
     [tournamentId]
   );
-  if (tournamentResult.rows.length === 0) return { error: 'Tournament not found', status: 404 };
+  if (tournamentResult.rows.length === 0) throw missing('Tournament');
   const tournament = tournamentResult.rows[0];
 
   const sessionResult = await query(
     'SELECT id FROM tournament_sessions WHERE tournament_id = $1 AND session_number = $2',
     [tournamentId, sessionNumber]
   );
-  if (sessionResult.rows.length === 0) return { error: 'Session not found', status: 404 };
+  if (sessionResult.rows.length === 0) throw missing('Session');
 
   return { tournament, sessionId: sessionResult.rows[0].id };
 }
@@ -33,7 +37,7 @@ async function resolveMatch(client, sessionId, teamId) {
     [sessionId, teamId]
   );
   if (result.rows.length === 0) {
-    throw Object.assign(new Error('No match found for this team in the specified session'), { status: 404 });
+    throw new ConflictError('No match found for this team in the specified session', 'NO_MATCH_FOR_TEAM');
   }
   return result.rows[0];
 }
@@ -235,33 +239,31 @@ async function reverseMatchCompletion(client, matchId, match, gamesPerSession) {
 
 // ── POST /tournaments/:tournamentId/sessions/:sessionNumber/scores ──────────
 
-const submitScore = async (req, res) => {
+const submitScore = async (req, res, next) => {
   const { tournamentId, sessionNumber } = req.params;
   const { playerId, teamId, scores } = req.body;
 
   if (!playerId || !Array.isArray(scores) || scores.length === 0) {
-    return res.status(400).json({ error: 'playerId and scores[] are required' });
+    throw new ValidationError('playerId and scores[] are required');
   }
 
   if (scores.some(s => !validateScore(s))) {
-    return res.status(400).json({ error: 'Scores must be between 0 and 300' });
+    throw new ValidationError('Scores must be between 0 and 300');
   }
 
   try {
-    const lookup = await lookupTournamentAndSession(tournamentId, sessionNumber);
-    if (lookup.error) return res.status(lookup.status).json({ error: lookup.error });
-    const { tournament, sessionId } = lookup;
+    const { tournament, sessionId } = await lookupTournamentAndSession(tournamentId, sessionNumber, req.scopeFromBody);
     const { schedule_type, games_per_session, lineup_size } = tournament;
 
     if (scores.length !== games_per_session) {
-      return res.status(400).json({ error: `Expected ${games_per_session} scores, got ${scores.length}` });
+      throw new ValidationError(`Expected ${games_per_session} scores, got ${scores.length}`);
     }
 
     // ── Open format ──────────────────────────────────────────────────────────
     if (schedule_type === 'open') {
       const playerResult = await query('SELECT id FROM players WHERE id = $1', [playerId]);
       if (playerResult.rows.length === 0) {
-        return res.status(404).json({ error: 'Player not found' });
+        throw missingReference('Player');
       }
 
       const existingResult = await query(
@@ -269,7 +271,7 @@ const submitScore = async (req, res) => {
         [sessionId, playerId]
       );
       if (existingResult.rows.length > 0) {
-        return res.status(400).json({ error: 'Score already recorded for this player in this session' });
+        throw new ConflictError('Score already recorded for this player in this session', 'SCORE_ALREADY_RECORDED');
       }
 
       const statsResult = await query(
@@ -315,7 +317,7 @@ const submitScore = async (req, res) => {
 
     // ── Paired format ────────────────────────────────────────────────────────
     if (!teamId) {
-      return res.status(400).json({ error: 'teamId is required for paired format tournaments' });
+      throw new ValidationError('teamId is required for paired format tournaments');
     }
 
     let responsePayload;
@@ -327,7 +329,7 @@ const submitScore = async (req, res) => {
 
       const playerResult = await client.query('SELECT id FROM players WHERE id = $1', [playerId]);
       if (playerResult.rows.length === 0) {
-        throw Object.assign(new Error('Player not found'), { status: 404 });
+        throw missingReference('Player');
       }
 
       // Validate that the scored player is an active member of this team
@@ -338,7 +340,7 @@ const submitScore = async (req, res) => {
         [playerId, teamId, tournamentId]
       );
       if (rosterCheck.rows.length === 0) {
-        throw Object.assign(new Error('Player is not an active member of this team in this tournament'), { status: 400 });
+        throw new ConflictError('Player is not an active member of this team in this tournament', 'PLAYER_NOT_ON_ROSTER');
       }
 
       const existing = await client.query(
@@ -346,7 +348,7 @@ const submitScore = async (req, res) => {
         [match.id, playerId]
       );
       if (existing.rows.length > 0) {
-        throw Object.assign(new Error('Score already recorded for this player in this session'), { status: 400 });
+        throw new ConflictError('Score already recorded for this player in this session', 'SCORE_ALREADY_RECORDED');
       }
 
       const statsResult = await client.query(
@@ -397,16 +399,14 @@ const submitScore = async (req, res) => {
 
     return res.status(201).json(responsePayload);
   } catch (error) {
-    if (error.status) return res.status(error.status).json({ error: error.message });
-    if (error.code === '23505') return res.status(400).json({ error: 'Score already recorded for this player in this session' });
-    logger.error('Error submitting score:', error);
-    res.status(500).json({ error: 'Failed to submit score' });
+    if (error.code === '23505') return next(new ConflictError('Score already recorded for this player in this session', 'SCORE_ALREADY_RECORDED'));
+    next(error);
   }
 };
 
 // ── GET /tournaments/:tournamentId/sessions/:sessionNumber/scores ───────────
 
-const getScores = async (req, res) => {
+const getScores = async (req, res, next) => {
   const { tournamentId, sessionNumber } = req.params;
 
   try {
@@ -415,7 +415,7 @@ const getScores = async (req, res) => {
       [tournamentId]
     );
     if (tournamentResult.rows.length === 0) {
-      return res.status(404).json({ error: 'Tournament not found' });
+      throw notFound('Tournament');
     }
     const { schedule_type } = tournamentResult.rows[0];
 
@@ -494,33 +494,30 @@ const getScores = async (req, res) => {
       recordedAt: row.recorded_at
     })));
   } catch (error) {
-    logger.error('Error fetching scores:', error);
-    res.status(500).json({ error: 'Failed to fetch scores' });
+    next(error);
   }
 };
 
 // ── PUT /tournaments/:tournamentId/sessions/:sessionNumber/scores/:playerId ─
 
-const updateScore = async (req, res) => {
+const updateScore = async (req, res, next) => {
   const { tournamentId, sessionNumber, playerId } = req.params;
   const { teamId, scores } = req.body;
 
   if (!Array.isArray(scores) || scores.length === 0) {
-    return res.status(400).json({ error: 'scores[] is required' });
+    throw new ValidationError('scores[] is required');
   }
 
   if (scores.some(s => !validateScore(s))) {
-    return res.status(400).json({ error: 'Scores must be between 0 and 300' });
+    throw new ValidationError('Scores must be between 0 and 300');
   }
 
   try {
-    const lookup = await lookupTournamentAndSession(tournamentId, sessionNumber);
-    if (lookup.error) return res.status(lookup.status).json({ error: lookup.error });
-    const { tournament, sessionId } = lookup;
+    const { tournament, sessionId } = await lookupTournamentAndSession(tournamentId, sessionNumber, req.scopeFromBody);
     const { schedule_type, games_per_session, lineup_size } = tournament;
 
     if (scores.length !== games_per_session) {
-      return res.status(400).json({ error: `Expected ${games_per_session} scores, got ${scores.length}` });
+      throw new ValidationError(`Expected ${games_per_session} scores, got ${scores.length}`);
     }
 
     let responsePayload;
@@ -533,7 +530,7 @@ const updateScore = async (req, res) => {
           [sessionId, playerId]
         );
         if (existing.rows.length === 0) {
-          throw Object.assign(new Error('No scores found for this player in this session'), { status: 404 });
+          throw new NotFoundError('No scores found for this player in this session', 'SCORE_NOT_FOUND');
         }
         const resolvedTeamId = existing.rows[0].team_id;
 
@@ -565,7 +562,7 @@ const updateScore = async (req, res) => {
       } else {
         // ── Paired format ──────────────────────────────────────────────────
         if (!teamId) {
-          throw Object.assign(new Error('teamId is required for paired format tournaments'), { status: 400 });
+          throw new ValidationError('teamId is required for paired format tournaments');
         }
 
         const matchResult = await client.query(
@@ -576,7 +573,7 @@ const updateScore = async (req, res) => {
           [sessionId, teamId]
         );
         if (matchResult.rows.length === 0) {
-          throw Object.assign(new Error('No match found for this team in the specified session'), { status: 404 });
+          throw new ConflictError('No match found for this team in the specified session', 'NO_MATCH_FOR_TEAM');
         }
         const match = matchResult.rows[0];
 
@@ -585,7 +582,7 @@ const updateScore = async (req, res) => {
           [match.id, playerId]
         );
         if (oldResult.rows.length === 0) {
-          throw Object.assign(new Error('No scores found for this player in this match'), { status: 404 });
+          throw new NotFoundError('No scores found for this player in this match', 'SCORE_NOT_FOUND');
         }
 
         const oldTotal = oldResult.rows.reduce((s, r) => s + r.score, 0);
@@ -620,22 +617,18 @@ const updateScore = async (req, res) => {
 
     return res.json(responsePayload);
   } catch (error) {
-    if (error.status) return res.status(error.status).json({ error: error.message });
-    logger.error('Error updating score:', error);
-    res.status(500).json({ error: 'Failed to update score' });
+    next(error);
   }
 };
 
 // ── DELETE /tournaments/:tournamentId/sessions/:sessionNumber/scores/:playerId
 
-const deleteScore = async (req, res) => {
+const deleteScore = async (req, res, next) => {
   const { tournamentId, sessionNumber, playerId } = req.params;
   const { teamId } = req.body;
 
   try {
-    const lookup = await lookupTournamentAndSession(tournamentId, sessionNumber);
-    if (lookup.error) return res.status(lookup.status).json({ error: lookup.error });
-    const { tournament, sessionId } = lookup;
+    const { tournament, sessionId } = await lookupTournamentAndSession(tournamentId, sessionNumber, req.scopeFromBody);
     const { schedule_type, games_per_session, lineup_size } = tournament;
 
     await withTransaction(async (client) => {
@@ -646,7 +639,7 @@ const deleteScore = async (req, res) => {
           [sessionId, playerId]
         );
         if (existing.rows.length === 0) {
-          throw Object.assign(new Error('No scores found for this player in this session'), { status: 404 });
+          throw new NotFoundError('No scores found for this player in this session', 'SCORE_NOT_FOUND');
         }
         const resolvedTeamId = existing.rows[0].team_id;
 
@@ -659,7 +652,7 @@ const deleteScore = async (req, res) => {
       } else {
         // ── Paired format ──────────────────────────────────────────────────
         if (!teamId) {
-          throw Object.assign(new Error('teamId is required for paired format tournaments'), { status: 400 });
+          throw new ValidationError('teamId is required for paired format tournaments');
         }
 
         const matchResult = await client.query(
@@ -669,7 +662,7 @@ const deleteScore = async (req, res) => {
           [sessionId, teamId]
         );
         if (matchResult.rows.length === 0) {
-          throw Object.assign(new Error('No match found for this team in the specified session'), { status: 404 });
+          throw new ConflictError('No match found for this team in the specified session', 'NO_MATCH_FOR_TEAM');
         }
         const match = matchResult.rows[0];
 
@@ -678,7 +671,7 @@ const deleteScore = async (req, res) => {
           [match.id, playerId]
         );
         if (parseInt(oldResult.rows[0].games) === 0) {
-          throw Object.assign(new Error('No scores found for this player in this match'), { status: 404 });
+          throw new NotFoundError('No scores found for this player in this match', 'SCORE_NOT_FOUND');
         }
 
         const oldTotal = parseInt(oldResult.rows[0].total);
@@ -697,9 +690,7 @@ const deleteScore = async (req, res) => {
 
     return res.json({ message: 'Scores deleted successfully' });
   } catch (error) {
-    if (error.status) return res.status(error.status).json({ error: error.message });
-    logger.error('Error deleting score:', error);
-    res.status(500).json({ error: 'Failed to delete score' });
+    next(error);
   }
 };
 
