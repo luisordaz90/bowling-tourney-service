@@ -1,32 +1,34 @@
 // controllers/matchesFlatController.js
 // Flat match endpoints.
 const { query } = require('../config/database');
+const { ValidationError } = require('../utils/errors');
 const { toCamelCase } = require('../utils/helpers');
 const matchesController = require('./matchesController');
 const scheduleController = require('./scheduleController');
 
-const listMatches = async (req, res) => {
+const listMatches = async (req, res, next) => {
   const { tournamentId, sessionNumber } = req.query;
   if (!tournamentId) {
-    return res.status(400).json({ error: 'tournamentId query param is required' });
+    throw new ValidationError('tournamentId query param is required');
   }
 
   // If sessionNumber provided, use getRoundMatches; otherwise getAllMatchesForTournament
   req.params = { ...req.params, tournamentId };
   if (sessionNumber) {
     req.params.sessionNumber = sessionNumber;
-    return scheduleController.getRoundMatches(req, res);
+    return scheduleController.getRoundMatches(req, res, next);
   }
-  return scheduleController.getAllMatchesForTournament(req, res);
+  return scheduleController.getAllMatchesForTournament(req, res, next);
 };
 
-const createMatch = async (req, res) => {
+const createMatch = async (req, res, next) => {
   const { tournamentId } = req.body;
   if (!tournamentId) {
-    return res.status(400).json({ error: 'tournamentId is required in body' });
+    throw new ValidationError('tournamentId is required in body');
   }
   req.params = { ...req.params, tournamentId };
-  return matchesController.createMatch(req, res);
+  req.tournamentIdFromBody = true;
+  return matchesController.createMatch(req, res, next);
 };
 
 module.exports = {

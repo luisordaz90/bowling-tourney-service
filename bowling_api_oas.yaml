@@ -877,6 +877,7 @@ paths:
               schema: { $ref: '#/components/schemas/Match' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
   /api/matches/{matchId}:
@@ -962,6 +963,8 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TeamScoreCalcResult' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/ServerError' }
 
   /api/matches/{matchId}/team-scores/calculate:
@@ -981,6 +984,8 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TeamScoreCalcResult' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/ServerError' }
 
   # ── Scores ──────────────────────────────────────────────────────────────────
@@ -1038,6 +1043,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
   /api/scores/{playerId}:
@@ -1071,6 +1077,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
     delete:
       tags: [Scores]
@@ -1095,6 +1102,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
   # ── Standings & Statistics ──────────────────────────────────────────────────
@@ -1289,6 +1297,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Match' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
   # ── Deprecated nested routes ────────────────────────────────────────────────
@@ -1487,6 +1496,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
   /api/tournaments/{tournamentId}/sessions/{sessionNumber}/scores/{playerId}:
@@ -1517,6 +1527,7 @@ paths:
               schema: { $ref: '#/components/schemas/ScoreUpdateResult' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
     delete:
       tags: [Deprecated]
@@ -1534,6 +1545,7 @@ paths:
         '200': { $ref: '#/components/responses/Message' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
   /api/tournaments/{tournamentId}/schedule:

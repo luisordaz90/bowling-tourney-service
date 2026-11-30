@@ -95,12 +95,12 @@ describe('Score submission — open format', () => {
     expect(res.body.sessionAverage).toBeCloseTo(180, 1);
   });
 
-  it('rejects a duplicate score for the same player in the same session with 400', async () => {
+  it('rejects a duplicate score for the same player in the same session with 409', async () => {
     const res = await request(app)
       .post(`/api/tournaments/${tournamentId}/sessions/1/scores`)
       .send({ playerId: playerOneId, teamId: soloTeamOneId, scores: P1_SCORES });
 
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(409);
     expect(res.body.error).toMatch(/already recorded/i);
   });
 
