@@ -11,7 +11,7 @@ const registerTeam = async (req, res) => {
       return res.status(400).json({ error: 'tournamentId and teamId are required' });
     }
 
-    await withTransaction(async (client) => {
+    const payload = await withTransaction(async (client) => {
       const tournamentResult = await client.query('SELECT * FROM tournaments WHERE id = $1', [tournamentId]);
       if (tournamentResult.rows.length === 0) throw new Error('Tournament not found');
       const tournament = tournamentResult.rows[0];
@@ -35,8 +35,9 @@ const registerTeam = async (req, res) => {
         [tournamentId, teamId, seedNumber || null]
       );
 
-      res.status(201).json(toCamelCase(result.rows[0]));
+      return toCamelCase(result.rows[0]);
     });
+    res.status(201).json(payload);
   } catch (error) {
     if (['Tournament not found', 'Team not found', 'Tournament is full', 'Team is already registered for this tournament'].includes(error.message)) {
       return res.status(400).json({ error: error.message });
@@ -117,7 +118,7 @@ const registerPlayer = async (req, res) => {
       return res.status(400).json({ error: 'Invalid player role' });
     }
 
-    await withTransaction(async (client) => {
+    const payload = await withTransaction(async (client) => {
       const tournamentResult = await client.query('SELECT id FROM tournaments WHERE id = $1', [tournamentId]);
       if (tournamentResult.rows.length === 0) throw new Error('Tournament not found');
 
@@ -144,8 +145,9 @@ const registerPlayer = async (req, res) => {
         [teamId, playerId, tournamentId, role || 'regular']
       );
 
-      res.status(201).json(toCamelCase(result.rows[0]));
+      return toCamelCase(result.rows[0]);
     });
+    res.status(201).json(payload);
   } catch (error) {
     if (['Tournament not found', 'Team not found', 'Player not found', 'Team is not registered in this tournament', 'Player is already assigned to this team in this tournament'].includes(error.message)) {
       return res.status(400).json({ error: error.message });

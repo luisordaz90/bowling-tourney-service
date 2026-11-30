@@ -11,7 +11,7 @@ const registerTeamToTournament = async (req, res) => {
       return res.status(400).json({ error: 'Team ID is required' });
     }
 
-    await withTransaction(async (client) => {
+    const payload = await withTransaction(async (client) => {
       // Check if tournament exists
       const tournamentResult = await client.query('SELECT * FROM tournaments WHERE id = $1', [req.params.tournamentId]);
       if (tournamentResult.rows.length === 0) {
@@ -51,8 +51,9 @@ const registerTeamToTournament = async (req, res) => {
         [req.params.tournamentId, teamId, seedNumber || null]
       );
 
-      res.status(201).json(toCamelCase(result.rows[0]));
+      return toCamelCase(result.rows[0]);
     });
+    res.status(201).json(payload);
   } catch (error) {
     console.error('Error registering team:', error);
     if (['Tournament not found', 'Team not found', 'Tournament is full', 'Team is already registered for this tournament'].includes(error.message)) {
@@ -139,7 +140,7 @@ const registerPlayerToTeamInTournament = async (req, res) => {
       return res.status(400).json({ error: 'Invalid player role' });
     }
 
-    await withTransaction(async (client) => {
+    const payload = await withTransaction(async (client) => {
       // Check if tournament exists
       const tournamentResult = await client.query('SELECT id FROM tournaments WHERE id = $1', [req.params.tournamentId]);
       if (tournamentResult.rows.length === 0) {
@@ -184,8 +185,9 @@ const registerPlayerToTeamInTournament = async (req, res) => {
         [req.params.teamId, playerId, req.params.tournamentId, role || 'regular']
       );
 
-      res.status(201).json(toCamelCase(result.rows[0]));
+      return toCamelCase(result.rows[0]);
     });
+    res.status(201).json(payload);
   } catch (error) {
     console.error('Error assigning player to team:', error);
     if (['Tournament not found', 'Team not found', 'Player not found', 'Team is not registered in this tournament', 'Player is already assigned to this team in this tournament'].includes(error.message)) {

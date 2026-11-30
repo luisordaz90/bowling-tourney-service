@@ -115,7 +115,7 @@ const calculateTeamScoreInMatch = async (req, res) => {
 
     const { tryCompleteMatch } = require('../utils/matchLifecycle');
 
-    await withTransaction(async (client) => {
+    const payload = await withTransaction(async (client) => {
       const matchResult = await client.query(
         `SELECT m.*, (t.scoring_config->>'games_per_session')::int AS games_per_session, t.lineup_size
          FROM matches m
@@ -152,7 +152,7 @@ const calculateTeamScoreInMatch = async (req, res) => {
       const teamScore = teamScoreResult.rows[0];
       const { matchCompleted } = await tryCompleteMatch(client, req.params.matchId, match.tournament_id, gamesPerSession, match.lineup_size);
 
-      res.status(201).json({
+      return {
         matchId: match.id,
         teamId,
         totalTeamScore: parseInt(teamScore.total_team_score),
@@ -161,8 +161,9 @@ const calculateTeamScoreInMatch = async (req, res) => {
         gamesPlayed: parseInt(teamScore.games_played),
         matchCompleted,
         message: matchCompleted ? 'Match completed and points calculated' : 'Team score recorded'
-      });
+      };
     });
+    res.status(201).json(payload);
   } catch (error) {
     logger.error('Error calculating team match score:', error);
     if (error.status) {
@@ -210,7 +211,7 @@ const createMatch = async (req, res) => {
       return res.status(400).json({ error: 'Home team and away team cannot be the same' });
     }
 
-    await withTransaction(async (client) => {
+    const payload = await withTransaction(async (client) => {
       const tournamentResult = await client.query('SELECT id FROM tournaments WHERE id = $1', [req.params.tournamentId]);
       if (tournamentResult.rows.length === 0) {
         throw Object.assign(new Error('Tournament not found'), { status: 400 });
@@ -238,8 +239,9 @@ const createMatch = async (req, res) => {
          matchDate ? new Date(matchDate) : null, matchName || null]
       );
 
-      res.status(201).json(matchResult.rows[0]);
+      return matchResult.rows[0];
     });
+    res.status(201).json(payload);
   } catch (error) {
     logger.error('Error creating match:', error);
     if (error.status) {
