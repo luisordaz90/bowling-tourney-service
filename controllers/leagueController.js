@@ -1,15 +1,16 @@
 // controllers/leagueController.js
 const { query, withTransaction } = require('../config/database');
+const { ConflictError, ValidationError, missingReference, notFound } = require('../utils/errors');
 const { toCamelCase } = require('../utils/helpers');
 
 // League Management
 
-const createLeague = async (req, res) => {
+const createLeague = async (req, res, next) => {
   try {
     const { name, description, leagueType, maxTeamsPerTournament } = req.body;
     
     if (!name) {
-      return res.status(400).json({ error: 'League name is required' });
+      throw new ValidationError('League name is required');
     }
 
     const result = await query(
@@ -21,17 +22,15 @@ const createLeague = async (req, res) => {
 
     res.status(201).json(toCamelCase(result.rows[0]));
   } catch (error) {
-    console.error('Error creating league:', error);
-    
     if (error.code === '23505' && error.constraint === 'leagues_name_key') {
-      return res.status(400).json({ error: 'League name already exists' });
+      return next(new ConflictError('League name already exists', 'LEAGUE_NAME_TAKEN'));
     }
-    
-    res.status(500).json({ error: 'Failed to create league' });
+
+    next(error);
   }
 };
 
-const getLeagues = async (req, res) => {
+const getLeagues = async (req, res, next) => {
   try {
     const { status, leagueType } = req.query;
     
@@ -54,27 +53,25 @@ const getLeagues = async (req, res) => {
     const result = await query(queryText, queryParams);
     res.json(toCamelCase(result.rows));
   } catch (error) {
-    console.error('Error fetching leagues:', error);
-    res.status(500).json({ error: 'Failed to fetch leagues' });
+    next(error);
   }
 };
 
-const getLeagueById = async (req, res) => {
+const getLeagueById = async (req, res, next) => {
   try {
     const result = await query('SELECT * FROM leagues WHERE id = $1', [req.params.id]);
     
     if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'League not found' });
+      throw notFound('League');
     }
     
     res.json(toCamelCase(result.rows[0]));
   } catch (error) {
-    console.error('Error fetching league:', error);
-    res.status(500).json({ error: 'Failed to fetch league' });
+    next(error);
   }
 };
 
-const updateLeague = async (req, res) => {
+const updateLeague = async (req, res, next) => {
   try {
     const { name, description, leagueType, status, maxTeamsPerTournament } = req.body;
 
@@ -104,7 +101,7 @@ const updateLeague = async (req, res) => {
     }
 
     if (updateFields.length === 0) {
-      return res.status(400).json({ error: 'No fields to update' });
+      throw new ValidationError('No fields to update');
     }
 
     updateFields.push(`updated_at = CURRENT_TIMESTAMP`);
@@ -116,31 +113,27 @@ const updateLeague = async (req, res) => {
     );
 
     if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'League not found' });
+      throw notFound('League');
     }
 
     res.json(toCamelCase(result.rows[0]));
   } catch (error) {
-    console.error('Error updating league:', error);
-    
     if (error.code === '23505' && error.constraint === 'leagues_name_key') {
-      return res.status(400).json({ error: 'League name already exists' });
+      return next(new ConflictError('League name already exists', 'LEAGUE_NAME_TAKEN'));
     }
-    
-    res.status(500).json({ error: 'Failed to update league' });
+
+    next(error);
   }
 };
 
 // Validation and Eligibility Endpoints
 
-const validatePlayerTeamAssignment = async (req, res) => {
+const validatePlayerTeamAssignment = async (req, res, next) => {
   try {
     const { playerId, teamId, tournamentId } = req.body;
     
     if (!playerId || !teamId || !tournamentId) {
-      return res.status(400).json({ 
-        error: 'Player ID, team ID, and tournament ID are required' 
-      });
+      throw new ValidationError('Player ID, team ID, and tournament ID are required');
     }
 
     // Get tournament and league info
@@ -150,7 +143,7 @@ const validatePlayerTeamAssignment = async (req, res) => {
     );
     
     if (tournamentResult.rows.length === 0) {
-      return res.status(404).json({ error: 'Tournament not found' });
+      throw missingReference('Tournament');
     }
     
     const tournament = tournamentResult.rows[0];
@@ -216,12 +209,11 @@ const validatePlayerTeamAssignment = async (req, res) => {
     
     res.json(toCamelCase(validation));
   } catch (error) {
-    console.error('Error validating player team assignment:', error);
-    res.status(500).json({ error: 'Failed to validate player team assignment' });
+    next(error);
   }
 };
 
-const getPlayerLeagueHistory = async (req, res) => {
+const getPlayerLeagueHistory = async (req, res, next) => {
   try {
     const { includeInactive } = req.query;
     
@@ -247,12 +239,11 @@ const getPlayerLeagueHistory = async (req, res) => {
     const result = await query(queryText, queryParams);
     res.json(toCamelCase(result.rows));
   } catch (error) {
-    console.error('Error fetching player league history:', error);
-    res.status(500).json({ error: 'Failed to fetch player league history' });
+    next(error);
   }
 };
 
-const getLeagueViolations = async (req, res) => {
+const getLeagueViolations = async (req, res, next) => {
   try {
     const { status, violationType } = req.query;
     
@@ -283,8 +274,7 @@ const getLeagueViolations = async (req, res) => {
     const result = await query(queryText, queryParams);
     res.json(toCamelCase(result.rows));
   } catch (error) {
-    console.error('Error fetching league violations:', error);
-    res.status(500).json({ error: 'Failed to fetch league violations' });
+    next(error);
   }
 };
 
