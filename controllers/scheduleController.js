@@ -11,7 +11,7 @@ const registerSessionToTournament = async (req, res) => {
       return res.status(400).json({ error: 'Session number and session date are required' });
     }
 
-    await withTransaction(async (client) => {
+    const payload = await withTransaction(async (client) => {
       // Check if tournament exists
       const tournamentResult = await client.query('SELECT id FROM tournaments WHERE id = $1', [req.params.tournamentId]);
       if (tournamentResult.rows.length === 0) {
@@ -35,8 +35,9 @@ const registerSessionToTournament = async (req, res) => {
         [req.params.tournamentId, parseInt(sessionNumber), sessionName || `Session ${sessionNumber}`, new Date(sessionDate), notes || null]
       );
 
-      res.status(201).json(toCamelCase(result.rows[0]));
+      return toCamelCase(result.rows[0]);
     });
+    res.status(201).json(payload);
   } catch (error) {
     console.error('Error creating league session:', error);
     if (['Tournament not found', 'Session number already exists for this tournament'].includes(error.message)) {
@@ -600,7 +601,7 @@ const getAllMatchesForTournament = async (req, res) => {
 
 const deleteTournamentSchedule = async (req, res) => {
   try {
-    await withTransaction(async (client) => {
+    const payload = await withTransaction(async (client) => {
       const tournamentResult = await client.query('SELECT id FROM tournaments WHERE id = $1', [req.params.tournamentId]);
       if (tournamentResult.rows.length === 0) {
         throw new Error('Tournament not found');
@@ -641,12 +642,13 @@ const deleteTournamentSchedule = async (req, res) => {
       );
       const removedSessionCount = removedSessionsResult.rows.length;
 
-      res.json({
+      return {
         message: 'Tournament schedule cleared successfully',
         removedMatches: removedMatchCount,
         removedSessions: removedSessionCount
-      });
+      };
     });
+    res.json(payload);
   } catch (error) {
     console.error('Error clearing schedule:', error);
     if (['Tournament not found', 'Cannot clear schedule - some matches have recorded scores. Delete scores first.'].includes(error.message)) {
@@ -660,7 +662,7 @@ const generateMatches = async (req, res) => {
   try {
     const { startDate = null, daysBetweenSessions = 7, overrideTeamOrder = null, forceCreate = false } = req.body;
 
-    await withTransaction(async (client) => {
+    const outcome = await withTransaction(async (client) => {
       // Check if tournament exists
       const tournamentResult = await client.query('SELECT * FROM tournaments WHERE id = $1', [req.params.tournamentId]);
       if (tournamentResult.rows.length === 0) {
@@ -705,11 +707,14 @@ const generateMatches = async (req, res) => {
       const validationIssues = validateRoundRobinSchedule(schedule, registeredTeams.length);
 
       if (validationIssues.length > 0 && !forceCreate) {
-        return res.status(400).json({
-          error: 'Schedule validation failed. Use forceCreate=true to override.',
-          validationIssues: toCamelCase(validationIssues),
-          schedule: toCamelCase(schedule)
-        });
+        return {
+          status: 400,
+          body: {
+            error: 'Schedule validation failed. Use forceCreate=true to override.',
+            validationIssues: toCamelCase(validationIssues),
+            schedule: toCamelCase(schedule)
+          }
+        };
       }
 
       // Calculate session dates
@@ -793,8 +798,9 @@ const generateMatches = async (req, res) => {
         createdSessions
       };
 
-      res.status(201).json(result);
+      return { status: 201, body: result };
     });
+    res.status(outcome.status).json(outcome.body);
   } catch (error) {
     console.error('Error creating round robin matches:', error);
     if (['Tournament not found', 'Tournament already has scheduled matches. Delete existing matches first.', 'At least 2 teams must be registered to generate round robin schedule'].includes(error.message)) {

@@ -11,7 +11,7 @@ const createSession = async (req, res) => {
       return res.status(400).json({ error: 'tournamentId, sessionNumber, and sessionDate are required' });
     }
 
-    await withTransaction(async (client) => {
+    const payload = await withTransaction(async (client) => {
       const tournamentResult = await client.query('SELECT id FROM tournaments WHERE id = $1', [tournamentId]);
       if (tournamentResult.rows.length === 0) throw new Error('Tournament not found');
 
@@ -28,8 +28,9 @@ const createSession = async (req, res) => {
         [tournamentId, parseInt(sessionNumber), sessionName || `Session ${sessionNumber}`, new Date(sessionDate), notes || null]
       );
 
-      res.status(201).json(toCamelCase(result.rows[0]));
+      return toCamelCase(result.rows[0]);
     });
+    res.status(201).json(payload);
   } catch (error) {
     if (['Tournament not found', 'Session number already exists for this tournament'].includes(error.message)) {
       return res.status(400).json({ error: error.message });
