@@ -169,6 +169,37 @@ function validate(spec, schema, value, where = '$') {
   return errors;
 }
 
+// True if `node` references the named component schema anywhere, following $refs.
+function usesSchema(spec, node, name, seen = new Set()) {
+  if (!node || typeof node !== 'object') return false;
+  if (node.$ref) {
+    if (node.$ref === `#/components/schemas/${name}`) return true;
+    if (seen.has(node.$ref)) return false;
+    seen.add(node.$ref);
+    return usesSchema(spec, resolveRef(spec, node.$ref), name, seen);
+  }
+  return Object.values(node).some(value => usesSchema(spec, value, name, seen));
+}
+
+// Property names in a schema (recursively) that aren't camelCase.
+function nonCamelKeys(spec, node, seen = new Set()) {
+  if (!node || typeof node !== 'object') return [];
+  if (node.$ref) {
+    if (seen.has(node.$ref)) return [];
+    seen.add(node.$ref);
+    return nonCamelKeys(spec, resolveRef(spec, node.$ref), seen);
+  }
+  const found = [];
+  for (const [key, value] of Object.entries(node.properties || {})) {
+    if (!/^[a-z][a-zA-Z0-9]*$/.test(key)) found.push(key);
+    found.push(...nonCamelKeys(spec, value, seen));
+  }
+  for (const key of ['items', 'allOf', 'oneOf', 'anyOf', 'additionalProperties']) {
+    for (const child of [].concat(node[key] || [])) found.push(...nonCamelKeys(spec, child, seen));
+  }
+  return [...new Set(found)];
+}
+
 // Schema for an operation's response, or undefined when the status isn't documented.
 function responseSchema(spec, op, status) {
   const response = deref(spec, op.responses[String(status)] || op.responses.default);
@@ -177,5 +208,6 @@ function responseSchema(spec, op, status) {
 }
 
 module.exports = {
-  loadSpec, resolveRef, collectRefs, specOperations, mountedRoutes, validate, responseSchema,
+  loadSpec, resolveRef, deref, collectRefs, specOperations, mountedRoutes, validate, responseSchema,
+  usesSchema, nonCamelKeys,
 };
