@@ -1,11 +1,12 @@
 const express = require('express');
 const router = express.Router();
+const authorize = require('../middleware/authorize');
 const { getTeamById, updateTeam, getTeams, createTeam, deleteTeam } = require('../controllers/teamController');
 
 router.get('/', getTeams);
-router.post('/', createTeam);
+router.post('/', authorize('team:create'), createTeam);
 router.get('/:teamId', getTeamById);
-router.put('/:teamId', updateTeam);
-router.delete('/:teamId', deleteTeam);
+router.put('/:teamId', authorize('team:update'), updateTeam);
+router.delete('/:teamId', authorize('team:delete'), deleteTeam);
 
 module.exports = router;

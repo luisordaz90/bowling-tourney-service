@@ -35,4 +35,26 @@ async function playerLeagues(playerId) {
   return result.rows.map(r => r.league_id);
 }
 
-module.exports = { tournament, match, playerLeagues };
+// Leagues where the team has a tournament registration (teams are global; their
+// league ownership is derived from registrations, KAN-52).
+async function teamLeagues(teamId) {
+  const result = await query(
+    `SELECT DISTINCT t.league_id
+     FROM tournament_teams tt JOIN tournaments t ON t.id = tt.tournament_id
+     WHERE tt.team_id = $1`,
+    [teamId]
+  );
+  return result.rows.map(r => r.league_id);
+}
+
+// Which of these tournaments are still open (not completed or cancelled).
+async function openTournaments(tournamentIds) {
+  if (tournamentIds.length === 0) return [];
+  const result = await query(
+    `SELECT id FROM tournaments WHERE id = ANY($1) AND status NOT IN ('completed', 'cancelled')`,
+    [tournamentIds]
+  );
+  return result.rows.map(r => r.id);
+}
+
+module.exports = { tournament, match, playerLeagues, teamLeagues, openTournaments };
