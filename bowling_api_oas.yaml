@@ -7,13 +7,29 @@ info:
     round-robin scheduling, scoring, and statistics.
 
     ## Conventions
-    - Responses are **raw JSON bodies** — there is no `{ data }` envelope and no pagination.
-    - Errors are always `{ "error": "<message>" }`.
-    - `204` responses have no body.
-    - Keys are camelCase in requests and responses. Exception: the `scoringConfig`
-      object on tournament **create** is read with snake_case keys (see `ScoringConfigInput`).
-    - PostgreSQL `NUMERIC`/`BIGINT` values that are not explicitly converted by the
-      server are serialized as strings (see `DecimalString`).
+    These are the rules for every non-deprecated operation. They are being rolled out
+    ticket by ticket; operations that don't follow a rule yet are listed, with the
+    ticket that migrates them, in `tests/contract-conventions.test.js`. Deprecated
+    operations keep their current shape until they are removed.
+
+    1. **Numbers are numbers.** No numeric values serialized as strings.
+       (Legacy: some PostgreSQL `NUMERIC`/`BIGINT` values still come back as strings, see `DecimalString`.)
+    2. **One response shape per endpoint.** The shape never depends on query parameters;
+       variants that depend on data (e.g. tournament format) use a discriminator field.
+    3. **Errors** are `{ "error": "<message>", "code": "<MACHINE_CODE>", "details"?: {...} }`.
+       `400` invalid input · `401` unauthenticated · `403` forbidden · `404` the resource in
+       the URL doesn't exist · `409` conflicts with the current state or a rule · `500` internal.
+       (Legacy: `code` is not sent yet.)
+    4. **DELETE** returns `204` with no body.
+    5. **camelCase** keys in requests and responses, including nested objects.
+       (Legacy: `scoringConfig` on tournament create is read with snake_case keys, see `ScoringConfigInput`.)
+    6. **Time:** instants are ISO 8601 UTC (`2026-03-01T18:30:00.000Z`); calendar dates are `YYYY-MM-DD`.
+    7. **Collections** are `{ "items": [...], "pagination": { "cursor": "<opaque>" | null, "limit": <number> } }`,
+       paged with `?limit=` and `?cursor=` (see `LimitParam`, `CursorParam`, `Pagination`).
+       `pagination.cursor` is the next page's cursor, `null` on the last page. There is no total count.
+       Arrays nested inside other objects stay plain arrays.
+
+    Raw JSON bodies: there is no `{ data }` envelope. `204` responses have no body.
 
     ## Routes
     Flat routes (`/api/sessions`, `/api/schedule`, `/api/scores`, `/api/matches`,
@@ -1799,6 +1815,16 @@ components:
       bearerFormat: JWT
 
   parameters:
+    LimitParam:
+      name: limit
+      in: query
+      description: Page size. Defaults to 50; values above 200 are capped at 200.
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    CursorParam:
+      name: cursor
+      in: query
+      description: Opaque cursor from a previous response's `pagination.cursor`. Only valid with the same filters.
+      schema: { type: string }
     IdPath:
       { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     LeagueIdPath:
@@ -1872,7 +1898,15 @@ components:
       type: object
       required: [error]
       properties:
-        error: { type: string }
+        error: { type: string, description: Human-readable message }
+        code: { type: string, description: 'Machine-readable error code, e.g. `TOURNAMENT_NOT_FOUND`' }
+        details: { type: object, additionalProperties: true, description: Extra data for some errors }
+    Pagination:
+      type: object
+      required: [cursor, limit]
+      properties:
+        cursor: { type: string, nullable: true, description: Cursor for the next page; null on the last page }
+        limit: { type: integer, description: Page size applied to this response }
     Message:
       type: object
       required: [message]

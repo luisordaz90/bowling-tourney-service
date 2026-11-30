@@ -47,8 +47,19 @@ Stack: Node.js · Express 4 · PostgreSQL (pg pool + AsyncLocalStorage) · Pino 
   - Spec → implementation: any spec change must be implemented (or the spec change dropped) — no documented-but-unsupported endpoints
 - **No dead code:** when an endpoint is removed or replaced, delete its route, any controller functions only it used, and its spec entry; migrate its tests to the replacement
 - **Deprecation:** mark `deprecated: true` in the spec and add `deprecate(successor)` on the route. Remove it only once `bowling-tournament-app/src/lib/api.ts` no longer calls it
-- The spec documents real responses: raw bodies (no `{ data }` envelope), errors as `{ error: string }`, `204` with no body
+- The spec documents real responses, and the contract tests (`tests/contract-*.test.js`) enforce it
 - Contract changes that affect the frontend must be called out in the PR description
+- **Breaking changes ship as paired PRs:** this repo's PR (spec + code + tests) plus a `bowling-tournament-app` PR adapting `api.ts`, merged together (server first). Additive changes need no client PR
+
+### API Response Conventions
+Full text in the spec's `info.description`; enforced by `tests/contract-conventions.test.js`. Operations not migrated yet are listed there with their ticket; remove an entry in the PR that fixes it. Deprecated operations are exempt.
+1. Numbers are numbers (no numeric strings)
+2. One response shape per endpoint; data-dependent variants use a discriminator
+3. Errors: `{ error, code, details? }` — 400 invalid input · 401 · 403 · 404 only when the URL's resource doesn't exist · 409 state/rule conflict · 500
+4. DELETE → `204`, no body
+5. camelCase keys in requests and responses, including nested objects
+6. Instants ISO 8601 UTC (`…Z`); calendar dates `YYYY-MM-DD`
+7. Collections: `{ items, pagination: { cursor, limit } }` with `?limit=&cursor=`; `cursor` is `null` on the last page; no total
 
 ### Testing
 - Vitest with test DB (same schema, separate data)
@@ -58,7 +69,7 @@ Stack: Node.js · Express 4 · PostgreSQL (pg pool + AsyncLocalStorage) · Pino 
 ## Conventions
 - Controllers export named functions, one per route handler
 - camelCase in JS, snake_case in SQL — `toCamelCase()` utility converts DB rows
-- Error responses: `{ error: "message" }` with appropriate HTTP status
+- Error responses follow API Response Convention 3
 
 ## PR Rules
 - **Before starting feature work, ask the user for a branch name**
