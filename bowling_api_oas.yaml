@@ -594,6 +594,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TournamentTeam' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
   /api/registrations/teams/{teamId}:
@@ -646,6 +647,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TeamPlayer' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
   /api/registrations/players/{playerId}:
@@ -701,6 +703,7 @@ paths:
               schema: { $ref: '#/components/schemas/Session' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
   /api/sessions/{id}/status:
@@ -746,6 +749,7 @@ paths:
               schema: { $ref: '#/components/schemas/ScheduleDeleteResult' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
   /api/schedule/preview:
@@ -788,6 +792,7 @@ paths:
               schema: { $ref: '#/components/schemas/RoundRobinGenerateResult' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
   /api/schedule/summary:
@@ -1322,6 +1327,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TournamentTeam' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
   /api/tournaments/{tournamentId}/teams/{teamId}:
@@ -1373,6 +1379,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TeamPlayer' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
   /api/tournaments/{tournamentId}/teams/{teamId}/players/{playerId}:
@@ -1420,6 +1427,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Session' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
   /api/tournaments/{tournamentId}/sessions/{sessionNumber}/matches:
@@ -1542,6 +1550,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ScheduleDeleteResult' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
   /api/tournaments/{tournamentId}/schedule/round-robin/preview:
@@ -1579,6 +1588,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/RoundRobinGenerateResult' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
   /api/tournaments/{tournamentId}/schedule/summary:

@@ -72,12 +72,13 @@ describe('Team registration in tournament', () => {
     expect(res.body).toHaveProperty('teamId', teamId);
   });
 
-  it('rejects duplicate team registration with 400', async () => {
+  it('rejects duplicate team registration with 409', async () => {
     const res = await request(app)
       .post(`/api/tournaments/${tournamentId}/teams`)
       .send({ teamId });
 
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('TEAM_ALREADY_REGISTERED');
   });
 
   it('lists the registered teams for a tournament', async () => {

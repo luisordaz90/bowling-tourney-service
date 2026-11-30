@@ -52,7 +52,8 @@ describe('POST /api/sessions', () => {
     const res = await request(app)
       .post('/api/sessions')
       .send({ tournamentId, sessionNumber: 1, sessionDate: '2026-11-08' });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('SESSION_NUMBER_TAKEN');
   });
 
   it('rejects regular player from creating a session', async () => {
@@ -138,6 +139,28 @@ describe('POST /api/schedule/generate', () => {
     expect(res.status).toBe(201);
     expect(res.body).toHaveProperty('totalMatchesCreated');
     expect(res.body.totalMatchesCreated).toBe(6); // 4 teams = 6 matches
+  });
+});
+
+describe('Unknown tournament on flat schedule routes', () => {
+  const unknown = '00000000-0000-4000-8000-000000000000';
+
+  it('POST /api/schedule/generate with an unknown tournament in the body → 400', async () => {
+    const res = await request(app).post('/api/schedule/generate').send({ tournamentId: unknown });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('TOURNAMENT_NOT_FOUND');
+  });
+
+  it('DELETE /api/schedule with an unknown tournament in the query → 404', async () => {
+    const res = await request(app).delete(`/api/schedule?tournamentId=${unknown}`);
+    expect(res.status).toBe(404);
+    expect(res.body.code).toBe('TOURNAMENT_NOT_FOUND');
+  });
+
+  it('POST /api/schedule/generate without tournamentId → 400 VALIDATION_ERROR', async () => {
+    const res = await request(app).post('/api/schedule/generate').send({});
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION_ERROR');
   });
 });
 

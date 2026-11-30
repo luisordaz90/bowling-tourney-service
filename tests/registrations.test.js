@@ -47,7 +47,8 @@ describe('POST /api/registrations/teams', () => {
     const res = await request(app)
       .post('/api/registrations/teams')
       .send({ tournamentId, teamId });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('TEAM_ALREADY_REGISTERED');
   });
 });
 
@@ -75,7 +76,8 @@ describe('POST /api/registrations/players', () => {
     const res = await request(app)
       .post('/api/registrations/players')
       .send({ tournamentId, teamId, playerId, role: 'regular' });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('PLAYER_ALREADY_ON_ROSTER');
   });
 });
 
