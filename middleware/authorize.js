@@ -4,6 +4,7 @@
 // League scope comes from req.player.adminOfLeagues.
 
 const logger = require('../config/logger');
+const { ForbiddenError } = require('../utils/errors');
 
 // Resolves the league ID relevant to the current request.
 // Checks params, body, and for tournament endpoints queries the DB.
@@ -158,8 +159,7 @@ function authorize(permission) {
   return async (req, res, next) => {
     const check = PERMISSIONS[permission];
     if (!check) {
-      logger.error({ permission }, 'Unknown permission requested');
-      return res.status(500).json({ error: 'Internal authorization error' });
+      return next(new Error(`Unknown permission requested: ${permission}`));
     }
 
     try {
@@ -170,7 +170,7 @@ function authorize(permission) {
           playerId: req.player?.id,
           role: req.player?.role,
         }, 'Authorization denied');
-        return res.status(403).json({ error: 'Forbidden' });
+        return next(new ForbiddenError());
       }
       next();
     } catch (error) {

@@ -15,6 +15,7 @@
 
 const { query, requestContext } = require('../config/database');
 const logger = require('../config/logger');
+const { ValidationError, UnauthorizedError, ForbiddenError } = require('../utils/errors');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -25,7 +26,7 @@ const requireTeamContext = async (req, res, next) => {
 
   // Validate UUID format — withTransaction uses string interpolation for SET LOCAL
   if (!UUID_RE.test(teamId)) {
-    return res.status(400).json({ error: 'Invalid team ID format' });
+    return next(new ValidationError('Invalid team ID format', 'INVALID_INPUT'));
   }
 
   const role = req.player?.role;
@@ -33,7 +34,7 @@ const requireTeamContext = async (req, res, next) => {
 
   const playerId = req.player?.id;
   if (!playerId && !isAdmin) {
-    return res.status(401).json({ error: 'Player identity required' });
+    return next(new UnauthorizedError('Player identity required'));
   }
 
   try {
@@ -51,7 +52,7 @@ const requireTeamContext = async (req, res, next) => {
       );
 
       if (memberResult.rows.length === 0) {
-        return res.status(403).json({ error: 'Not a member of this team' });
+        return next(new ForbiddenError('Not a member of this team', 'NOT_TEAM_MEMBER'));
       }
 
       // Expose team-level role (captain/regular/substitute) on the request
@@ -64,7 +65,7 @@ const requireTeamContext = async (req, res, next) => {
     requestContext.run({ teamId }, next);
   } catch (error) {
     logger.error('requireTeamContext: failed to establish team context', error);
-    res.status(500).json({ error: 'Failed to verify team membership' });
+    next(error);
   }
 };
 

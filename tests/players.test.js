@@ -56,7 +56,7 @@ describe('PUT /api/players/:id', () => {
       .set('X-User-Role', 'player')
       .send({ name: 'Hijacked' });
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ error: 'Forbidden' });
+    expect(res.body).toEqual({ error: 'Forbidden', code: 'FORBIDDEN' });
   });
 
   it('returns 400 for an invalid email', async () => {
