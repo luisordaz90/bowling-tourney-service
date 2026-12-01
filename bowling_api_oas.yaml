@@ -13,7 +13,6 @@ info:
     operations keep their current shape until they are removed.
 
     1. **Numbers are numbers.** No numeric values serialized as strings.
-       (Legacy: some PostgreSQL `NUMERIC`/`BIGINT` values still come back as strings, see `DecimalString`.)
     2. **One response shape per endpoint.** The shape never depends on query parameters;
        variants that depend on data (e.g. tournament format) use a discriminator field.
     3. **Errors** are `{ "error": "<message>", "code": "<MACHINE_CODE>", "details"?: {...} }`.
@@ -1978,11 +1977,6 @@ components:
       required: [message]
       properties:
         message: { type: string }
-    DecimalString:
-      type: string
-      pattern: '^-?\d+(\.\d+)?$'
-      description: A PostgreSQL NUMERIC or BIGINT value serialized as a string (for example "4.5").
-      example: '4.5'
     Health:
       type: object
       properties:
@@ -2347,13 +2341,13 @@ components:
         overallStatistics:
           type: object
           properties:
-            tournamentsPlayed: { $ref: '#/components/schemas/DecimalString' }
-            totalGames: { $ref: '#/components/schemas/DecimalString' }
-            totalPins: { $ref: '#/components/schemas/DecimalString' }
-            overallAverage: { $ref: '#/components/schemas/DecimalString' }
+            tournamentsPlayed: { type: integer }
+            totalGames: { type: integer }
+            totalPins: { type: integer }
+            overallAverage: { type: number }
             careerHighGame: { type: integer }
             careerHighSeries: { type: integer }
-            totalMatches: { $ref: '#/components/schemas/DecimalString' }
+            totalMatches: { type: integer }
         recentScores:
           type: array
           description: Last 10 sessions, newest first
@@ -2368,7 +2362,7 @@ components:
               sessionDate: { type: string, format: date-time }
               tournamentName: { type: string }
               scores: { type: array, items: { type: integer } }
-              totalPins: { $ref: '#/components/schemas/DecimalString' }
+              totalPins: { type: integer }
     LegacyPlayerDashboard:
       description: >
         Response of the deprecated `GET /api/players/{playerId}/dashboard`: `PlayerDashboard`
@@ -2389,7 +2383,7 @@ components:
         teamId: { type: string, format: uuid, nullable: true }
         gamesPlayed: { type: integer }
         totalPins: { type: integer }
-        currentAverage: { $ref: '#/components/schemas/DecimalString' }
+        currentAverage: { type: number }
         currentHandicap: { type: integer }
         highestGame: { type: integer }
         highestSeries: { type: integer }
@@ -2709,8 +2703,8 @@ components:
       type: object
       properties:
         gamePoints: { type: array, items: { type: number }, description: Points per game (0, 0.5, or 1) }
-        seriesPoints: { $ref: '#/components/schemas/DecimalString' }
-        totalPoints: { $ref: '#/components/schemas/DecimalString' }
+        seriesPoints: { type: number }
+        totalPoints: { type: number }
     MatchDetail:
       allOf:
         - $ref: '#/components/schemas/Match'
@@ -2721,12 +2715,12 @@ components:
             winnerTeamName: { type: string, nullable: true }
             sessionName: { type: string, nullable: true }
             tournamentName: { type: string }
-            homeTotalPoints: { allOf: [{ $ref: '#/components/schemas/DecimalString' }], nullable: true }
-            awayTotalPoints: { allOf: [{ $ref: '#/components/schemas/DecimalString' }], nullable: true }
+            homeTotalPoints: { type: number, nullable: true }
+            awayTotalPoints: { type: number, nullable: true }
             homeGamePoints: { type: array, items: { type: number }, nullable: true }
             awayGamePoints: { type: array, items: { type: number }, nullable: true }
-            homeSeriesPoints: { allOf: [{ $ref: '#/components/schemas/DecimalString' }], nullable: true }
-            awaySeriesPoints: { allOf: [{ $ref: '#/components/schemas/DecimalString' }], nullable: true }
+            homeSeriesPoints: { type: number, nullable: true }
+            awaySeriesPoints: { type: number, nullable: true }
             pointsBreakdown:
               type: object
               nullable: true
@@ -2755,10 +2749,10 @@ components:
       properties:
         teamId: { type: string, format: uuid }
         teamName: { type: string }
-        totalTeamScore: { $ref: '#/components/schemas/DecimalString' }
-        totalHandicap: { $ref: '#/components/schemas/DecimalString' }
-        teamAverage: { $ref: '#/components/schemas/DecimalString' }
-        gamesPlayed: { $ref: '#/components/schemas/DecimalString' }
+        totalTeamScore: { type: integer }
+        totalHandicap: { type: integer }
+        teamAverage: { type: number }
+        gamesPlayed: { type: integer }
         recordedAt: { type: string, format: date-time }
     TeamScoreCalcResult:
       type: object
@@ -2972,7 +2966,7 @@ components:
         teamId: { type: string, format: uuid, nullable: true }
         gamesPlayed: { type: integer }
         totalPins: { type: integer }
-        currentAverage: { $ref: '#/components/schemas/DecimalString' }
+        currentAverage: { type: number }
         currentHandicap: { type: integer }
         highestGame: { type: integer }
         highestSeries: { type: integer }
@@ -2999,8 +2993,8 @@ components:
         matchesWon: { type: integer }
         matchesLost: { type: integer }
         totalTeamScore: { type: integer }
-        teamAverage: { $ref: '#/components/schemas/DecimalString' }
-        totalPoints: { $ref: '#/components/schemas/DecimalString' }
-        pointsPercentage: { $ref: '#/components/schemas/DecimalString' }
+        teamAverage: { type: number }
+        totalPoints: { type: number }
+        pointsPercentage: { type: number }
         rankPosition: { type: integer, nullable: true }
         lastUpdated: { type: string, format: date-time }

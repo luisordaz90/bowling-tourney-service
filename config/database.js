@@ -10,7 +10,12 @@
 // or can bypass RLS (KAN-74). Tests connect as the admin user unless a suite sets
 // PGOPTIONS='-c role=bowling_app'.
 
-const { Pool } = require('pg');
+const { Pool, types } = require('pg');
+
+// Numbers are numbers (API Response Convention 1, KAN-29): pg returns NUMERIC and
+// BIGINT (including COUNT(*) and SUM of integers) as strings by default.
+types.setTypeParser(types.builtins.NUMERIC, value => parseFloat(value));
+types.setTypeParser(types.builtins.INT8, value => parseInt(value, 10));
 
 const isTest = process.env.NODE_ENV === 'test';
 if (!isTest && (!process.env.DB_APP_USER || !process.env.DB_APP_PASSWORD)) {
