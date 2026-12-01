@@ -198,8 +198,7 @@ describe('DELETE /api/schedule', () => {
     const res = await request(app)
       .delete('/api/schedule')
       .query({ tournamentId });
-    expect(res.status).toBe(200);
-    expect(res.body).toHaveProperty('removedMatches');
+    expect(res.status).toBe(204);
   });
 });
 

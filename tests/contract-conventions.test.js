@@ -23,10 +23,7 @@ const KNOWN_VIOLATIONS = {
     'GET /api/standings',
   ],
   // 4. DELETE returns 204: KAN-80
-  delete204: [
-    'DELETE /api/schedule',
-    'DELETE /api/scores/{playerId}',
-  ],
+  delete204: [],
   // 5. camelCase request keys: KAN-77
   camelCase: [
     'POST /api/tournaments',

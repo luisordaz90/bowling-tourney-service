@@ -206,8 +206,7 @@ describe('Match score delete (DELETE)', () => {
       .delete(`/api/tournaments/${tournamentId}/sessions/${sessionNumber}/scores/${homePlayerId}`)
       .send({ teamId: homeTeamId });
 
-    expect(res.status).toBe(200);
-    expect(res.body.message).toMatch(/deleted/i);
+    expect(res.status).toBe(204);
 
     // Match should no longer be completed
     const matchRes = await request(app).get(`/api/matches/${matchId}`);
