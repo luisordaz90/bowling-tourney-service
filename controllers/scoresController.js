@@ -533,6 +533,10 @@ const updateScore = async (req, res, next) => {
           throw new NotFoundError('No scores found for this player in this session', 'SCORE_NOT_FOUND');
         }
         const resolvedTeamId = existing.rows[0].team_id;
+        // A correction made for a team only touches that team's scores.
+        if (teamId && resolvedTeamId !== teamId) {
+          throw new NotFoundError('No scores found for this player in this session', 'SCORE_NOT_FOUND');
+        }
 
         let updatedRow;
         for (let i = 0; i < games_per_session; i++) {
@@ -578,8 +582,8 @@ const updateScore = async (req, res, next) => {
         const match = matchResult.rows[0];
 
         const oldResult = await client.query(
-          'SELECT game_number, score, team_id FROM scores WHERE match_id = $1 AND player_id = $2 ORDER BY game_number',
-          [match.id, playerId]
+          'SELECT game_number, score, team_id FROM scores WHERE match_id = $1 AND player_id = $2 AND team_id = $3 ORDER BY game_number',
+          [match.id, playerId, teamId]
         );
         if (oldResult.rows.length === 0) {
           throw new NotFoundError('No scores found for this player in this match', 'SCORE_NOT_FOUND');
@@ -592,8 +596,8 @@ const updateScore = async (req, res, next) => {
         for (let i = 0; i < games_per_session; i++) {
           await client.query(
             `UPDATE scores SET score = $1, recorded_at = CURRENT_TIMESTAMP
-             WHERE match_id = $2 AND player_id = $3 AND game_number = $4`,
-            [scores[i], match.id, playerId, i + 1]
+             WHERE match_id = $2 AND player_id = $3 AND team_id = $4 AND game_number = $5`,
+            [scores[i], match.id, playerId, teamId, i + 1]
           );
         }
 
@@ -642,6 +646,10 @@ const deleteScore = async (req, res, next) => {
           throw new NotFoundError('No scores found for this player in this session', 'SCORE_NOT_FOUND');
         }
         const resolvedTeamId = existing.rows[0].team_id;
+        // A correction made for a team only touches that team's scores.
+        if (teamId && resolvedTeamId !== teamId) {
+          throw new NotFoundError('No scores found for this player in this session', 'SCORE_NOT_FOUND');
+        }
 
         await client.query(
           'DELETE FROM scores WHERE session_id = $1 AND player_id = $2 AND match_id IS NULL',
@@ -667,8 +675,8 @@ const deleteScore = async (req, res, next) => {
         const match = matchResult.rows[0];
 
         const oldResult = await client.query(
-          'SELECT SUM(score) AS total, COUNT(*) AS games FROM scores WHERE match_id = $1 AND player_id = $2',
-          [match.id, playerId]
+          'SELECT SUM(score) AS total, COUNT(*) AS games FROM scores WHERE match_id = $1 AND player_id = $2 AND team_id = $3',
+          [match.id, playerId, teamId]
         );
         if (parseInt(oldResult.rows[0].games) === 0) {
           throw new NotFoundError('No scores found for this player in this match', 'SCORE_NOT_FOUND');
@@ -682,8 +690,8 @@ const deleteScore = async (req, res, next) => {
         await reverseMatchCompletion(client, match.id, match, games_per_session);
 
         await client.query(
-          'DELETE FROM scores WHERE match_id = $1 AND player_id = $2',
-          [match.id, playerId]
+          'DELETE FROM scores WHERE match_id = $1 AND player_id = $2 AND team_id = $3',
+          [match.id, playerId, teamId]
         );
       }
     });

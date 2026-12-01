@@ -6,7 +6,7 @@ const { submitScore, getScores, updateScore, deleteScore } = require('../control
 
 router.post('/', requireTeamContext, authorize('score:submit'), submitScore);
 router.get('/', getScores);
-router.put('/:playerId', authorize('score:update'), updateScore);
-router.delete('/:playerId', authorize('score:delete'), deleteScore);
+router.put('/:playerId', requireTeamContext, authorize('score:update'), updateScore);
+router.delete('/:playerId', requireTeamContext, authorize('score:delete'), deleteScore);
 
 module.exports = router;

@@ -14,7 +14,7 @@ const deprecate = (replacement) => (req, res, next) => {
 
 router.post('/:tournamentId/sessions/:sessionNumber/scores', deprecate('/scores'), requireTeamContext, authorize('score:submit'), submitScore);
 router.get('/:tournamentId/sessions/:sessionNumber/scores', deprecate('/scores'), getScores);
-router.put('/:tournamentId/sessions/:sessionNumber/scores/:playerId', deprecate('/scores/:playerId'), authorize('score:update'), updateScore);
-router.delete('/:tournamentId/sessions/:sessionNumber/scores/:playerId', deprecate('/scores/:playerId'), authorize('score:delete'), deleteScore);
+router.put('/:tournamentId/sessions/:sessionNumber/scores/:playerId', deprecate('/scores/:playerId'), requireTeamContext, authorize('score:update'), updateScore);
+router.delete('/:tournamentId/sessions/:sessionNumber/scores/:playerId', deprecate('/scores/:playerId'), requireTeamContext, authorize('score:delete'), deleteScore);
 
 module.exports = router;
