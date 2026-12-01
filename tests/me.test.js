@@ -1,5 +1,5 @@
 // tests/me.test.js
-// Tests for Phase 1: requireTeamContext fix + /api/me/* endpoints
+// Tests for /api/me/* endpoints
 const request = require('supertest');
 const app = require('../server');
 const { query } = require('../config/database');
@@ -51,7 +51,7 @@ beforeAll(async () => {
     .send({ playerId, role: 'captain' });
 });
 
-describe('requireTeamContext does not intercept non-team :id params', () => {
+describe('GET /api/players/:id', () => {
   it('GET /api/players/:id does not treat player ID as team ID', async () => {
     const res = await request(app).get(`/api/players/${playerId}`);
     // Should return the player, not a 403 "Not a member of this team"

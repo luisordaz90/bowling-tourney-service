@@ -41,7 +41,6 @@ const meRoutes = require('./routes/me');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 const requestLogger = require('./middleware/requestLogger');
 const requirePlayer = require('./middleware/requirePlayer');
-const requireTeamContext = require('./middleware/requireTeamContext');
 const loadAccessContext = require('./middleware/loadAccessContext');
 const logger = require('./config/logger');
 const { authDisabled, assertSafeAuthConfig } = require('./utils/authMode');
@@ -142,7 +141,7 @@ app.get('/api/health', async (req, res) => {
   }
 });
 
-// JWT authentication + player resolution + team RLS context
+// JWT authentication + player resolution
 // SKIP_AUTH=true bypasses JWT for local development; refused in production (see above)
 if (!authDisabled()) {
   app.use('/api', jwtCheck);
@@ -150,9 +149,6 @@ if (!authDisabled()) {
 }
 // Grants run in all environments (test headers stand in for the token while JWT auth is off)
 app.use('/api', loadAccessContext);
-if (!authDisabled()) {
-  app.use('/api', requireTeamContext);
-}
 
 // API Routes
 app.use('/api/tournaments', outputFormatter, tournamentRoutes);

@@ -57,6 +57,12 @@ const scoreScope = req => ({
   teamId: req.body?.teamId,
 });
 
+// The caller's active roster role on the request's team in the request's tournament.
+const scoreTeamRole = (req) => {
+  const { teamId, tournamentId } = scoreScope(req);
+  return rosterRole(req.access, teamId, tournamentId);
+};
+
 const adminOfScoreLeague = async (req) => {
   if (req.access.superadmin) return true;
   if (!isAnyLeagueAdmin(req.access)) return false;
@@ -64,11 +70,10 @@ const adminOfScoreLeague = async (req) => {
 };
 
 // Corrections (KAN-62): admins of the tournament's league, or the team's captain
-// while the team's match in that session isn't completed. req.teamPlayerRole is the
-// caller's role on that team in that tournament (requireTeamContext).
+// while the team's match in that session isn't completed.
 const scoreCorrection = async (req) => {
   if (await adminOfScoreLeague(req)) return true;
-  if (req.teamPlayerRole !== 'captain') return false;
+  if (scoreTeamRole(req) !== 'captain') return false;
   const { tournamentId, sessionNumber, teamId } = scoreScope(req);
   return (await owners.teamMatchStatus(tournamentId, sessionNumber, teamId)) !== 'completed';
 };
@@ -123,8 +128,9 @@ const PERMISSIONS = {
   // for any player on the team; regular players and substitutes for themselves only.
   'score:submit': async (req) => {
     if (await adminOfScoreLeague(req)) return true;
-    if (req.teamPlayerRole === 'captain') return true;
-    return ['regular', 'substitute'].includes(req.teamPlayerRole)
+    const role = scoreTeamRole(req);
+    if (role === 'captain') return true;
+    return ['regular', 'substitute'].includes(role)
       && !!req.access.playerId && req.body?.playerId === req.access.playerId;
   },
   'score:update': scoreCorrection,
