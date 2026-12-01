@@ -14,7 +14,7 @@ require('dotenv').config({ path: './.env.local' });
 const { Pool } = require('pg');
 
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL || 'postgres://postgres:example@localhost:5432/bowling-tourney',
+  connectionString: process.env.DATABASE_URL || 'postgres://postgres:example@localhost:5435/bowling-tourney',
 });
 
 // ── Deterministic UUIDs for easy reference ──────────────────────────────────
@@ -258,6 +258,25 @@ async function seed() {
       }
     }
     console.log(`Created ${matchCount} matches, ${scoreCount} scores`);
+
+    // ── Freeze each player's handicap at the time of the match (see migration 024)
+    await client.query(
+      `UPDATE matches m
+       SET handicaps = sub.hdcp_map
+       FROM (
+         SELECT match_id, jsonb_object_agg(player_id::text, handicap_applied) AS hdcp_map
+         FROM (
+           SELECT DISTINCT ON (match_id, player_id) match_id, player_id, handicap_applied
+           FROM scores
+           WHERE tournament_id = $1 AND match_id IS NOT NULL
+           ORDER BY match_id, player_id, game_number
+         ) s
+         GROUP BY match_id
+       ) sub
+       WHERE m.id = sub.match_id`,
+      [ID.fallTournament]
+    );
+    console.log('Froze match handicaps');
     console.log('(player_statistics auto-populated by DB trigger)');
 
     await client.query('COMMIT');
