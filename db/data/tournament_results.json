@@ -6,7 +6,10 @@
     "Las Comadres S4 Match 2: scorecard wrote G1 hdcp as 116 instead of 139, total written as 1968 instead of 1989",
     "Buster Legion S4 Match 3: scorecard wrote G2 hdcp as 101 instead of 111, total written as 1930 instead of 1906",
     "Los Aztecas S6: scorecard added 1 extra pin in last game",
-    "Buster Legion S6: scorecard scored G1 as 596, correct is 593"
+    "Buster Legion S6: scorecard scored G1 as 596, correct is 593",
+    "Los Aztecas S5: Felipe Dominguez's series (161, 215, 211) is not included in the league PDF; the entry has no player id and is matched to Felipe Dominguez (88) by name. Scorecard used hdcp 43, correct is 50 (recalculation after 9 games gives 50.7, capped at 50). Corrected here; result unchanged (800 Plus still win G1, G2 and series)",
+    "Las Comadres S5: scorecard used hdcp 57 for Itzayana Escamilla, correct is 60 (first recalculation after 9 games: 1288 pins, avg 143.11). Corrected here; result unchanged (Lobos still win G2, G3 and series)",
+    "Los Piojos S5: scorecard used hdcp 26 for Carlos Montes, correct is 25 (first recalculation after 9 games: 2005 pins over 11 games, avg 182.27). Corrected here; result unchanged (Los Piojos still win all games and series vs Hard Team)"
   ],
   "sessions": [
     {
@@ -1416,8 +1419,8 @@
                       "scratch": 125
                     },
                     {
-                      "id": 92,
-                      "name": "Sergio Esquivel",
+                      "id": 110,
+                      "name": "Enrique Esquivel",
                       "hdcp": 21,
                       "scratch": 176
                     }
@@ -1439,8 +1442,8 @@
                       "scratch": 145
                     },
                     {
-                      "id": 92,
-                      "name": "Sergio Esquivel",
+                      "id": 110,
+                      "name": "Enrique Esquivel",
                       "hdcp": 21,
                       "scratch": 180
                     }
@@ -1462,8 +1465,8 @@
                       "scratch": 110
                     },
                     {
-                      "id": 92,
-                      "name": "Sergio Esquivel",
+                      "id": 110,
+                      "name": "Enrique Esquivel",
                       "hdcp": 21,
                       "scratch": 132
                     }
@@ -5385,7 +5388,7 @@
                     {
                       "id": 71,
                       "name": "Carlos Montes",
-                      "hdcp": 26,
+                      "hdcp": 25,
                       "scratch": 218
                     },
                     {
@@ -5402,7 +5405,7 @@
                     {
                       "id": 71,
                       "name": "Carlos Montes",
-                      "hdcp": 26,
+                      "hdcp": 25,
                       "scratch": 194
                     },
                     {
@@ -5425,7 +5428,7 @@
                     {
                       "id": 71,
                       "name": "Carlos Montes",
-                      "hdcp": 26,
+                      "hdcp": 25,
                       "scratch": 217
                     },
                     {
@@ -5689,7 +5692,7 @@
                     },
                     {
                       "name": "Felipe Dominguez",
-                      "hdcp": 43,
+                      "hdcp": 50,
                       "scratch": 161
                     },
                     {
@@ -5710,7 +5713,7 @@
                     },
                     {
                       "name": "Felipe Dominguez",
-                      "hdcp": 43,
+                      "hdcp": 50,
                       "scratch": 215
                     },
                     {
@@ -5731,7 +5734,7 @@
                     },
                     {
                       "name": "Felipe Dominguez",
-                      "hdcp": 43,
+                      "hdcp": 50,
                       "scratch": 211
                     },
                     {
@@ -6094,7 +6097,7 @@
                     {
                       "id": 57,
                       "name": "Itzayana Escamilla",
-                      "hdcp": 57,
+                      "hdcp": 60,
                       "scratch": 132
                     }
                   ]
@@ -6117,7 +6120,7 @@
                     {
                       "id": 57,
                       "name": "Itzayana Escamilla",
-                      "hdcp": 57,
+                      "hdcp": 60,
                       "scratch": 119
                     }
                   ]

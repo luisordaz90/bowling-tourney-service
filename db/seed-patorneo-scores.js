@@ -11,7 +11,7 @@ const path = require('path');
 const { Pool } = require('pg');
 
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL || 'postgres://postgres:example@localhost:5432/bowling-tourney',
+  connectionString: process.env.DATABASE_URL || 'postgres://postgres:example@localhost:5435/bowling-tourney',
 });
 
 // ── JSON data ────────────────────────────────────────────────────────────────
@@ -31,6 +31,7 @@ const TEAMS_PDF = [
     { name: 'Alvaro Na', pdfId: 15 }, { name: 'Carlos Serros', pdfId: 13 },
     { name: 'Hugo Brihuega', pdfId: 16 }, { name: 'Julio Villanueva', pdfId: 14 },
     { name: 'JESSI SOTO', pdfId: 103 }, { name: 'AGUSTINA CEBALLOS', pdfId: 18 },
+    { name: 'Caleb Barragan', pdfId: 17 },
   ]},
   { name: 'LOS PIOJOS', players: [
     { name: 'Hugo Montes', pdfId: 73 }, { name: 'Sergio Loyola', pdfId: 74 },
@@ -41,7 +42,7 @@ const TEAMS_PDF = [
   { name: 'ELLAS Y EL', players: [
     { name: 'POLO JR', pdfId: 68 }, { name: 'EMILIO GALINDO', pdfId: 67 },
     { name: 'ADREA CUERVO', pdfId: 65 }, { name: 'BENJAMIN RAMIREZ', pdfId: 69 },
-    { name: 'MARU MARTINEZ', pdfId: 66 },
+    { name: 'MARU MARTINEZ', pdfId: 66 }, { name: 'Armando Vizcarra', pdfId: 70 },
   ]},
   { name: 'LOBOS', players: [
     { name: 'Juan Manuel Padilla', pdfId: 20 }, { name: 'Alex Padilla', pdfId: 21 },
@@ -49,7 +50,7 @@ const TEAMS_PDF = [
     { name: 'Jorge Padilla', pdfId: 24 },
   ]},
   { name: 'LA PANDILLA', players: [
-    { name: 'SERGIO ESQUIVEL', pdfId: 92 }, { name: 'ENRIQE ESQUIVEL', pdfId: 110 },
+    { name: 'SERGIO ESQUIVEL', pdfId: 92 }, { name: 'ENRIQUE ESQUIVEL', pdfId: 110 },
     { name: 'Julio Cesar Plascencia', pdfId: 79 }, { name: 'ISRAEL', pdfId: 78 },
     { name: 'JORGE', pdfId: 80 }, { name: 'Miguel Moya', pdfId: 99 },
   ]},
@@ -96,7 +97,7 @@ const TEAMS_PDF = [
     { name: 'Omar Aguirre', pdfId: 25 }, { name: 'Jair Moreno', pdfId: 28 },
     { name: 'Jonathan Moreno', pdfId: 29 }, { name: 'Mauricio Aguirre', pdfId: 26 },
     { name: 'OMAR AGUIRRE JR', pdfId: 30 }, { name: 'BETO MORENO', pdfId: 36 },
-    { name: 'Patricia Moreno', pdfId: 27 },
+    { name: 'Patricia Moreno', pdfId: 27 }, { name: 'Juan Pablo Aguirre', pdfId: 100 },
   ]},
   { name: 'PANZER DIVISION', players: [
     { name: 'Angel Murga', pdfId: 9 }, { name: 'MIGUEL OROZCO', pdfId: 11 },
@@ -111,7 +112,7 @@ const NAME_TO_PDF_ID = {
   'Rene Rosas': 91,
   'Roger': 105,
   'Luis Felipe': 88,
-  'Diablo': null, // not in seed — will be created
+  'Diablo': 13, // nickname for Carlos Serros
   'Angel': 90,
   'Jorge': 80,
   'Felipe Dominguez': 88,
@@ -155,11 +156,19 @@ async function seed() {
 
     // ── 1. Look up tournament ──────────────────────────────────────────
     const tourneyRes = await client.query(
-      "SELECT t.id FROM tournaments t JOIN leagues l ON t.league_id = l.id WHERE t.name = '28 Edicion' AND l.name = 'Patorneo'"
+      "SELECT t.id, t.scoring_config FROM tournaments t JOIN leagues l ON t.league_id = l.id WHERE t.name = '28 Edicion' AND l.name = 'Patorneo'"
     );
     if (tourneyRes.rows.length === 0) throw new Error('Tournament "28 Edicion" not found. Run seed-patorneo.js first.');
     const tournamentId = tourneyRes.rows[0].id;
     console.log(`Tournament: ${tournamentId}`);
+
+    // Point rules come from the tournament's scoring_config
+    const pts = tourneyRes.rows[0].scoring_config.points;
+    // Every team is awarded every bonus category (attendance, uniform, payment) for each match
+    const bonusPoints = Object.fromEntries(pts.bonus_categories.map(c => [c, pts.per_bonus]));
+    const bonusTotal = pts.bonus_categories.length * pts.per_bonus;
+    const maxPointsPerMatch = 3 * pts.per_game_win + pts.per_series_win + bonusTotal;
+    const award = (mine, theirs, win, tie) => (mine > theirs ? win : mine === theirs ? tie : 0);
 
     // ── 2. Look up teams (DB name → UUID) ──────────────────────────────
     const teamsRes = await client.query('SELECT id, name FROM teams');
@@ -200,29 +209,7 @@ async function seed() {
       }
     }
 
-    // ── 4. Handle "Diablo" — create player if needed ───────────────────
-    // Diablo appears on Charros in session 4
-    const charrosTeamId = teamNameToId['CHARROS'];
-    let diabloPlayerId;
-    const diabloEmail = toEmail('Diablo');
-    const existingDiablo = emailToPlayer[diabloEmail];
-    if (existingDiablo) {
-      diabloPlayerId = existingDiablo.id;
-    } else {
-      const ins = await client.query(
-        "INSERT INTO players (name, email) VALUES ('Diablo', $1) ON CONFLICT DO NOTHING RETURNING id",
-        [diabloEmail]
-      );
-      if (ins.rows.length > 0) {
-        diabloPlayerId = ins.rows[0].id;
-        console.log(`  Created player "Diablo": ${diabloPlayerId}`);
-      } else {
-        const existing2 = await client.query('SELECT id FROM players WHERE email = $1', [diabloEmail]);
-        diabloPlayerId = existing2.rows[0].id;
-      }
-    }
-
-    // ── 5. Idempotency: delete existing score data for this tournament ─
+    // ── 4. Idempotency: delete existing score data for this tournament ─
     // Order matters due to FK constraints
     await client.query('DELETE FROM scores WHERE tournament_id = $1', [tournamentId]);
     await client.query('DELETE FROM match_points WHERE match_id IN (SELECT id FROM matches WHERE tournament_id = $1)', [tournamentId]);
@@ -241,10 +228,6 @@ async function seed() {
       // Try name-based fallback
       const mapped = NAME_TO_PDF_ID[ps.name];
       if (mapped !== undefined) {
-        if (mapped === null) {
-          // Diablo
-          return diabloPlayerId;
-        }
         return pdfIdToUuid[mapped];
       }
       console.error(`  ERROR: Cannot resolve player "${ps.name}" (id=${ps.id}) on team "${jsonTeamName}"`);
@@ -260,7 +243,7 @@ async function seed() {
       return id;
     }
 
-    // ── 6. Insert sessions, matches, and scores ────────────────────────
+    // ── 5. Insert sessions, matches, and scores ────────────────────────
     const sessionIds = {};   // sessionNumber → UUID
     const allMatchData = []; // collected for match_points calculation
 
@@ -338,7 +321,26 @@ async function seed() {
 
     console.log(`  Inserted ${allMatchData.length} matches`);
 
-    // ── 7. Calculate and insert match_points ───────────────────────────
+    // Freeze each player's handicap at the time of the match (see migration 024)
+    await client.query(
+      `UPDATE matches m
+       SET handicaps = sub.hdcp_map
+       FROM (
+         SELECT match_id, jsonb_object_agg(player_id::text, handicap_applied) AS hdcp_map
+         FROM (
+           SELECT DISTINCT ON (match_id, player_id) match_id, player_id, handicap_applied
+           FROM scores
+           WHERE tournament_id = $1 AND match_id IS NOT NULL
+           ORDER BY match_id, player_id, game_number
+         ) s
+         GROUP BY match_id
+       ) sub
+       WHERE m.id = sub.match_id`,
+      [tournamentId]
+    );
+    console.log('  Froze match handicaps');
+
+    // ── 6. Calculate and insert match_points ───────────────────────────
     // Track team stats accumulators
     const teamStats = {}; // teamId → { matchesPlayed, won, lost, totalScore, totalPoints }
 
@@ -377,19 +379,21 @@ async function seed() {
         homeSeries += homeTotal;
         awaySeries += awayTotal;
 
-        homeGamePoints.push(homeTotal > awayTotal ? 1 : 0);
-        awayGamePoints.push(awayTotal > homeTotal ? 1 : 0);
+        homeGamePoints.push(award(homeTotal, awayTotal, pts.per_game_win, pts.per_game_tie));
+        awayGamePoints.push(award(awayTotal, homeTotal, pts.per_game_win, pts.per_game_tie));
       }
 
-      const homeSeriesPoints = homeSeries > awaySeries ? 1 : 0;
-      const awaySeriesPoints = awaySeries > homeSeries ? 1 : 0;
-      const homeTotalPoints = homeGamePoints.reduce((a, b) => a + b, 0) + homeSeriesPoints;
-      const awayTotalPoints = awayGamePoints.reduce((a, b) => a + b, 0) + awaySeriesPoints;
+      const homeSeriesPoints = award(homeSeries, awaySeries, pts.per_series_win, pts.per_series_tie);
+      const awaySeriesPoints = award(awaySeries, homeSeries, pts.per_series_win, pts.per_series_tie);
+      const homeMatchPoints = homeGamePoints.reduce((a, b) => a + b, 0) + homeSeriesPoints;
+      const awayMatchPoints = awayGamePoints.reduce((a, b) => a + b, 0) + awaySeriesPoints;
+      const homeTotalPoints = homeMatchPoints + bonusTotal;
+      const awayTotalPoints = awayMatchPoints + bonusTotal;
 
-      // Determine winner
+      // Determine winner (bonuses are equal for both teams, so compare competitive points)
       let winnerTeamId = null;
-      if (homeTotalPoints > awayTotalPoints) winnerTeamId = md.homeTeamId;
-      else if (awayTotalPoints > homeTotalPoints) winnerTeamId = md.awayTeamId;
+      if (homeMatchPoints > awayMatchPoints) winnerTeamId = md.homeTeamId;
+      else if (awayMatchPoints > homeMatchPoints) winnerTeamId = md.awayTeamId;
 
       // Update match winner
       await client.query('UPDATE matches SET winner_team_id = $1 WHERE id = $2', [winnerTeamId, md.matchId]);
@@ -398,12 +402,14 @@ async function seed() {
       await client.query(
         `INSERT INTO match_points (match_id, home_team_id, away_team_id,
            home_game_points, home_series_points, home_total_points,
-           away_game_points, away_series_points, away_total_points)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+           away_game_points, away_series_points, away_total_points,
+           home_bonus_points, away_bonus_points)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
         [
           md.matchId, md.homeTeamId, md.awayTeamId,
           JSON.stringify(homeGamePoints), homeSeriesPoints, homeTotalPoints,
           JSON.stringify(awayGamePoints), awaySeriesPoints, awayTotalPoints,
+          JSON.stringify(bonusPoints), JSON.stringify(bonusPoints),
         ]
       );
 
@@ -428,9 +434,9 @@ async function seed() {
 
     console.log('  Inserted match_points');
 
-    // ── 8. Insert team_statistics ──────────────────────────────────────
+    // ── 7. Insert team_statistics ──────────────────────────────────────
     for (const [teamId, stats] of Object.entries(teamStats)) {
-      const pctDenom = stats.matchesPlayed * 4;
+      const pctDenom = stats.matchesPlayed * maxPointsPerMatch;
       const pct = pctDenom > 0 ? Math.round((stats.totalPoints / pctDenom) * 10000) / 100 : 0;
       const avg = stats.matchesPlayed > 0
         ? Math.round((stats.totalScore / (stats.matchesPlayed * 3)) * 100) / 100
@@ -446,7 +452,7 @@ async function seed() {
     }
     console.log(`  Inserted ${Object.keys(teamStats).length} team_statistics rows`);
 
-    // ── 9. Insert player_statistics ────────────────────────────────────
+    // ── 8. Insert player_statistics ────────────────────────────────────
     // Aggregate from scores table directly
     const playerStatsRes = await client.query(
       `SELECT
