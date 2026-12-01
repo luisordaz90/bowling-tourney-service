@@ -595,7 +595,7 @@ const getAllMatchesForTournament = async (req, res, next) => {
 
 const deleteTournamentSchedule = async (req, res, next) => {
   try {
-    const payload = await withTransaction(async (client) => {
+    await withTransaction(async (client) => {
       const tournamentResult = await client.query('SELECT id FROM tournaments WHERE id = $1', [req.params.tournamentId]);
       if (tournamentResult.rows.length === 0) {
         throw notFound('Tournament');
@@ -621,28 +621,16 @@ const deleteTournamentSchedule = async (req, res, next) => {
       }
 
       // Remove all matches for this tournament
-      const removedMatchesResult = await client.query(
-        'DELETE FROM matches WHERE tournament_id = $1 RETURNING id',
-        [req.params.tournamentId]
-      );
-      const removedMatchCount = removedMatchesResult.rows.length;
+      await client.query('DELETE FROM matches WHERE tournament_id = $1', [req.params.tournamentId]);
 
       // Remove auto-generated sessions (those with notes containing "Automatically generated")
-      const removedSessionsResult = await client.query(
+      await client.query(
         `DELETE FROM tournament_sessions
-         WHERE tournament_id = $1 AND notes LIKE '%Automatically generated%'
-         RETURNING id`,
+         WHERE tournament_id = $1 AND notes LIKE '%Automatically generated%'`,
         [req.params.tournamentId]
       );
-      const removedSessionCount = removedSessionsResult.rows.length;
-
-      return {
-        message: 'Tournament schedule cleared successfully',
-        removedMatches: removedMatchCount,
-        removedSessions: removedSessionCount
-      };
     });
-    res.json(payload);
+    res.status(204).send();
   } catch (error) {
     next(error);
   }

@@ -696,7 +696,7 @@ const deleteScore = async (req, res, next) => {
       }
     });
 
-    return res.json({ message: 'Scores deleted successfully' });
+    return res.status(204).send();
   } catch (error) {
     next(error);
   }

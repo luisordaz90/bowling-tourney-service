@@ -678,8 +678,7 @@ describe('E2E: Full Tournament Lifecycle', () => {
       const del = await request(app)
         .delete(`/api/tournaments/${ids.pairedTournament}/sessions/1/scores/${pid(0)}`)
         .send({ teamId: tid(0) });
-      expect(del.status).toBe(200);
-      expect(del.body.message).toMatch(/deleted/i);
+      expect(del.status).toBe(204);
 
       const match = await request(app)
         .get(`/api/matches/${session1MatchForAlice.matchId}`);
