@@ -17,7 +17,7 @@ const adminPool = new Pool({
   host:     process.env.DB_HOST     || 'localhost',
   database: process.env.DB_NAME     || 'bowling-tourney',
   password: process.env.DB_PASSWORD || 'example',
-  port:     process.env.DB_PORT     || 5432,
+  port:     process.env.DB_PORT     || 5435,
 });
 
 const sql = (text, params) => adminPool.query(text, params);
