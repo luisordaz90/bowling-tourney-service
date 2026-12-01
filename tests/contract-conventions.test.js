@@ -15,14 +15,7 @@ const operations = Object.entries(specOperations(spec)).filter(([, o]) => !o.dep
 
 const KNOWN_VIOLATIONS = {
   // 1. Numbers are numbers: KAN-29
-  numbers: [
-    'GET /api/me/dashboard',
-    'GET /api/me/statistics',
-    'GET /api/matches/{matchId}',
-    'GET /api/matches/{matchId}/team-scores',
-    'PUT /api/statistics/players/{playerId}',
-    'PUT /api/statistics/teams/{teamId}',
-  ],
+  numbers: [],
   // 2. One response shape per endpoint: KAN-27
   oneShape: [
     'GET /api/matches',
