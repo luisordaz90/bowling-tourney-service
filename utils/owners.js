@@ -57,4 +57,18 @@ async function openTournaments(tournamentIds) {
   return result.rows.map(r => r.id);
 }
 
-module.exports = { tournament, match, playerLeagues, teamLeagues, openTournaments };
+// Status of the team's match in a session ('scheduled' | 'in_progress' | 'completed'),
+// or null when there is none (open format).
+async function teamMatchStatus(tournamentId, sessionNumber, teamId) {
+  if (!tournamentId || !sessionNumber || !teamId) return null;
+  const result = await query(
+    `SELECT m.status
+     FROM matches m JOIN tournament_sessions s ON s.id = m.session_id
+     WHERE s.tournament_id = $1 AND s.session_number = $2
+       AND (m.home_team_id = $3 OR m.away_team_id = $3)`,
+    [tournamentId, sessionNumber, teamId]
+  );
+  return result.rows[0]?.status ?? null;
+}
+
+module.exports = { tournament, match, playerLeagues, teamLeagues, openTournaments, teamMatchStatus };

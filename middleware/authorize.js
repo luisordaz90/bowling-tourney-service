@@ -49,6 +49,30 @@ const adminOfRegistrationLeague = async (req) => {
 const adminOfEveryLeague = (access, leagues) => isAnyLeagueAdmin(access)
   && leagues.every(leagueId => isLeagueAdmin(access, leagueId));
 
+// Score routes: the tournament and session come from the URL (nested routes) or the
+// body/query (flat routes); the team from the body.
+const scoreScope = req => ({
+  tournamentId: req.params.tournamentId ?? req.body?.tournamentId ?? req.query?.tournamentId,
+  sessionNumber: req.params.sessionNumber ?? req.body?.sessionNumber ?? req.query?.sessionNumber,
+  teamId: req.body?.teamId,
+});
+
+const adminOfScoreLeague = async (req) => {
+  if (req.access.superadmin) return true;
+  if (!isAnyLeagueAdmin(req.access)) return false;
+  return isLeagueAdmin(req.access, (await owners.tournament(scoreScope(req).tournamentId))?.leagueId);
+};
+
+// Corrections (KAN-62): admins of the tournament's league, or the team's captain
+// while the team's match in that session isn't completed. req.teamPlayerRole is the
+// caller's role on that team in that tournament (requireTeamContext).
+const scoreCorrection = async (req) => {
+  if (await adminOfScoreLeague(req)) return true;
+  if (req.teamPlayerRole !== 'captain') return false;
+  const { tournamentId, sessionNumber, teamId } = scoreScope(req);
+  return (await owners.teamMatchStatus(tournamentId, sessionNumber, teamId)) !== 'completed';
+};
+
 const PERMISSIONS = {
   'player:create': superadminOrAnyLeagueAdmin,
 
@@ -95,10 +119,16 @@ const PERMISSIONS = {
   'schedule:generate': superadminOrAdminOfLeague,
   'schedule:delete': superadminOrAdminOfLeague,
 
-  // Score permissions — admins have full access; captains can submit for their team
-  'score:submit': (req) => superadminOrAnyLeagueAdmin(req) || req.teamPlayerRole === 'captain',
-  'score:update': superadminOrAnyLeagueAdmin,
-  'score:delete': superadminOrAnyLeagueAdmin,
+  // Score submission (KAN-62): admins of the tournament's league; the team's captain
+  // for any player on the team; regular players and substitutes for themselves only.
+  'score:submit': async (req) => {
+    if (await adminOfScoreLeague(req)) return true;
+    if (req.teamPlayerRole === 'captain') return true;
+    return ['regular', 'substitute'].includes(req.teamPlayerRole)
+      && !!req.access.playerId && req.body?.playerId === req.access.playerId;
+  },
+  'score:update': scoreCorrection,
+  'score:delete': scoreCorrection,
 
   // Registering a team: admins of the tournament's league (captains once the
   // approval flow lands, KAN-53).
