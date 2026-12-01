@@ -216,7 +216,7 @@ paths:
       summary: Remove a league admin
       description: 'Permission: `league:admin:manage` (superadmin).'
       responses:
-        '200': { $ref: '#/components/responses/Message' }
+        '204': { $ref: '#/components/responses/NoContent' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/ServerError' }
@@ -674,7 +674,7 @@ paths:
       summary: Remove a player from a team's roster
       description: 'Permission: superadmin, admin of the tournament''s league, or the team''s captain in that tournament.'
       responses:
-        '200': { $ref: '#/components/responses/Message' }
+        '204': { $ref: '#/components/responses/NoContent' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1424,7 +1424,7 @@ paths:
       deprecated: true
       summary: 'Use DELETE /api/registrations/players/{playerId}'
       responses:
-        '200': { $ref: '#/components/responses/Message' }
+        '204': { $ref: '#/components/responses/NoContent' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/ServerError' }

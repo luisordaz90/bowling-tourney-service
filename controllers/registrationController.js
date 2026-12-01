@@ -240,7 +240,7 @@ const removePlayerFromTournamentRoster = async (req, res, next) => {
       [tournamentId, teamId, playerId]
     );
 
-    res.json({ message: 'Player removed from roster successfully' });
+    res.status(204).send();
   } catch (error) {
     next(error);
   }

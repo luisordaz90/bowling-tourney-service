@@ -228,7 +228,7 @@ describe('DELETE /api/leagues/:leagueId/admins/:playerId', () => {
       .delete(`/api/leagues/${leagueId}/admins/${leagueAdminId}`)
       .set('X-Player-Id', superadminId)
       .set('X-User-Role', 'superadmin');
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(204);
 
     // Verify removal
     const check = await query(

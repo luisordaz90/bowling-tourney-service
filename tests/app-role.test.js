@@ -84,7 +84,7 @@ describe('App flows as bowling_app', () => {
     const tournamentId = await tournament(leagueId, {});
     const { teamId, playerId } = await teamWithPlayer(tournamentId);
     const res = await request(app).delete(`/api/registrations/players/${playerId}`).query({ tournamentId, teamId });
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(204);
     const row = await query('SELECT is_active FROM team_players WHERE player_id = $1 AND tournament_id = $2', [playerId, tournamentId]);
     expect(row.rows[0].is_active).toBe(false);
   });
