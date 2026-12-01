@@ -24,8 +24,6 @@ const KNOWN_VIOLATIONS = {
   ],
   // 4. DELETE returns 204: KAN-80
   delete204: [
-    'DELETE /api/leagues/{leagueId}/admins/{playerId}',
-    'DELETE /api/registrations/players/{playerId}',
     'DELETE /api/schedule',
     'DELETE /api/scores/{playerId}',
   ],

@@ -42,7 +42,7 @@ const removeLeagueAdmin = async (req, res, next) => {
       throw notFound('League admin assignment');
     }
 
-    res.status(200).json({ message: 'League admin removed' });
+    res.status(204).send();
   } catch (error) {
     next(error);
   }

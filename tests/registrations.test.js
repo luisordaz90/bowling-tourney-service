@@ -97,7 +97,7 @@ describe('DELETE /api/registrations/players/:playerId', () => {
     const res = await request(app)
       .delete(`/api/registrations/players/${playerId}`)
       .query({ tournamentId, teamId });
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(204);
   });
 });
 

@@ -81,13 +81,13 @@ describe('Roster changes', () => {
   it('admin of the tournament\'s league can add and remove a player', async () => {
     const sub = await player('Sub by admin');
     expect((await add(as(ids.admin), sub)).status).toBe(201);
-    expect((await remove(as(ids.admin), sub)).status).toBe(200);
+    expect((await remove(as(ids.admin), sub)).status).toBe(204);
   });
 
   it('the team\'s captain can add and remove a player', async () => {
     const sub = await player('Sub by captain');
     expect((await add(as(ids.captain), sub)).status).toBe(201);
-    expect((await remove(as(ids.captain), sub)).status).toBe(200);
+    expect((await remove(as(ids.captain), sub)).status).toBe(204);
   });
 
   it.each([
