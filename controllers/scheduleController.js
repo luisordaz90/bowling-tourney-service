@@ -2,6 +2,7 @@
 // Session management, round-robin generation, schedule validation, and match retrieval.
 const { query, withTransaction } = require('../config/database');
 const { ConflictError, ValidationError, missingReference, notFound } = require('../utils/errors');
+const { toDateOnly, addDays } = require('../utils/dates');
 const { generateRoundRobinSchedule, validateRoundRobinSchedule, toCamelCase } = require('../utils/helpers');
 
 // The flat POST /schedule/generate takes tournamentId from the body (shimmed into
@@ -38,7 +39,7 @@ const registerSessionToTournament = async (req, res, next) => {
         `INSERT INTO tournament_sessions (tournament_id, session_number, session_name, session_date, notes)
          VALUES ($1, $2, $3, $4, $5)
          RETURNING *`,
-        [req.params.tournamentId, parseInt(sessionNumber), sessionName || `Session ${sessionNumber}`, new Date(sessionDate), notes || null]
+        [req.params.tournamentId, parseInt(sessionNumber), sessionName || `Session ${sessionNumber}`, toDateOnly(sessionDate, 'sessionDate'), notes || null]
       );
 
       return toCamelCase(result.rows[0]);
@@ -692,12 +693,10 @@ const generateMatches = async (req, res, next) => {
       }
 
       // Calculate session dates
-      const baseDate = startDate ? new Date(startDate) : new Date(tournament.start_date);
+      const baseDate = toDateOnly(startDate, 'startDate') ?? tournament.start_date;
       const sessionDates = [];
       for (let i = 0; i < sessionsRequired; i++) {
-        const sessionDate = new Date(baseDate);
-        sessionDate.setDate(baseDate.getDate() + (i * daysBetweenSessions));
-        sessionDates.push(sessionDate);
+        sessionDates.push(addDays(baseDate, i * daysBetweenSessions));
       }
 
       // Create sessions and matches
