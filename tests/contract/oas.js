@@ -116,6 +116,11 @@ function flatten(spec, schema) {
   return merged;
 }
 
+const FORMATS = {
+  date: /^\d{4}-\d{2}-\d{2}$/,
+  'date-time': /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/,
+};
+
 function typeOf(value) {
   if (value === null) return 'null';
   if (Array.isArray(value)) return 'array';
@@ -152,6 +157,10 @@ function validate(spec, schema, value, where = '$') {
   if (schema.enum && !schema.enum.includes(value)) errors.push(`${where}: ${JSON.stringify(value)} not in enum`);
   if (schema.pattern && typeof value === 'string' && !new RegExp(schema.pattern).test(value)) {
     errors.push(`${where}: "${value}" doesn't match ${schema.pattern}`);
+  }
+  // Convention 6: calendar dates are YYYY-MM-DD, instants are ISO 8601 in UTC.
+  if (typeof value === 'string' && FORMATS[schema.format] && !FORMATS[schema.format].test(value)) {
+    errors.push(`${where}: "${value}" is not a valid ${schema.format}`);
   }
 
   if (actual === 'array' && schema.items) {
