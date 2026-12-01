@@ -11,12 +11,20 @@
 //  - ~90 players across all teams (rosters from PDF standings)
 //  - "28 Edicion" tournament (23 sessions, 3 games/session, lineup_size 3, paired format)
 //  - Tournament registrations + team rosters
+//  - Per-edition player registrations (tier, handicap origin) from data/patorneo_registrations.json
 
 require('dotenv').config({ path: './.env.local' });
+const path = require('path');
 const { Pool } = require('pg');
 
+// team|player → { category, handicap_origin, starting_handicap }
+const REGISTRATIONS = Object.fromEntries(
+  require(path.join(__dirname, 'data', 'patorneo_registrations.json')).players
+    .map(r => [`${r.team}|${r.player}`, r])
+);
+
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL || 'postgres://postgres:example@localhost:5432/bowling-tourney',
+  connectionString: process.env.DATABASE_URL || 'postgres://postgres:example@localhost:5435/bowling-tourney',
 });
 
 // ── Team definitions ──────────────────────────────────────────────────────────
@@ -44,6 +52,7 @@ const TEAMS = [
       { name: 'Julio Villanueva', pdfId: 14, hdcp: 27 },
       { name: 'JESSI SOTO', pdfId: 103, hdcp: null },
       { name: 'AGUSTINA CEBALLOS', pdfId: 18, hdcp: 19 },
+      { name: 'Caleb Barragan', pdfId: 17, hdcp: 0 },
     ],
   },
   {
@@ -66,6 +75,7 @@ const TEAMS = [
       { name: 'ADREA CUERVO', pdfId: 65, hdcp: 19 },
       { name: 'BENJAMIN RAMIREZ', pdfId: 69, hdcp: null },
       { name: 'MARU MARTINEZ', pdfId: 66, hdcp: 26 },
+      { name: 'Armando Vizcarra', pdfId: 70, hdcp: 13 },
     ],
   },
   {
@@ -82,7 +92,7 @@ const TEAMS = [
     name: 'LA PANDILLA', pdfId: 'E6',
     players: [
       { name: 'SERGIO ESQUIVEL', pdfId: 92, hdcp: 21 },
-      { name: 'ENRIQE ESQUIVEL', pdfId: 110, hdcp: 25 },
+      { name: 'ENRIQUE ESQUIVEL', pdfId: 110, hdcp: 25 },
       { name: 'Julio Cesar Plascencia', pdfId: 79, hdcp: 50 },
       { name: 'ISRAEL', pdfId: 78, hdcp: 50 },
       { name: 'JORGE', pdfId: 80, hdcp: 29 },
@@ -182,6 +192,7 @@ const TEAMS = [
       { name: 'OMAR AGUIRRE JR', pdfId: 30, hdcp: 9 },
       { name: 'BETO MORENO', pdfId: 36, hdcp: 23 },
       { name: 'Patricia Moreno', pdfId: 27, hdcp: 28 },
+      { name: 'Juan Pablo Aguirre', pdfId: 100, hdcp: 0 },
     ],
   },
   {
@@ -221,7 +232,12 @@ async function seed() {
     console.log(`League "Patorneo": ${leagueId}`);
 
     // ── Tournament: 28 Edicion ──────────────────────────────────────────
-    const tourneyRes = await client.query(
+    // tournaments has no unique key on name, so look up first to keep reruns idempotent
+    const existingTourney = await client.query(
+      "SELECT id FROM tournaments WHERE name = '28 Edicion' AND league_id = $1",
+      [leagueId]
+    );
+    const tourneyRes = existingTourney.rows.length > 0 ? existingTourney : await client.query(
       `INSERT INTO tournaments (
          name, league_id, season, year,
          schedule_type, ranking_method, lineup_size,
@@ -231,25 +247,14 @@ async function seed() {
        ) VALUES (
          '28 Edicion', $1, 'annual', 2026,
          'paired', 'points', 3,
-         '{"games_per_session":3,"handicap":{"base_score":210,"percentage":90,"floor":0,"cap":null},"points":{"per_game_win":1,"per_game_tie":0.5,"per_series_win":1,"per_series_tie":0.5,"bonus_categories":[],"per_bonus":1}}'::jsonb,
+         '{"games_per_session":3,"handicap":{"base_score":210,"percentage":90,"floor":0,"cap":null,"caps":{"oro":15,"plata":30,"bronce":50,"women":75},"min_games":9},"points":{"per_game_win":1,"per_game_tie":0.5,"per_series_win":1,"per_series_tie":0.5,"bonus_categories":["attendance","uniform","payment"],"per_bonus":1}}'::jsonb,
          '2026-01-01', '2026-12-31', 16, 23,
          'weekly', 'active'
        )
-       ON CONFLICT DO NOTHING
        RETURNING id`,
       [leagueId]
     );
-
-    let tournamentId;
-    if (tourneyRes.rows.length > 0) {
-      tournamentId = tourneyRes.rows[0].id;
-    } else {
-      const existing = await client.query(
-        "SELECT id FROM tournaments WHERE name = '28 Edicion' AND league_id = $1",
-        [leagueId]
-      );
-      tournamentId = existing.rows[0].id;
-    }
+    const tournamentId = tourneyRes.rows[0].id;
     console.log(`Tournament "28 Edicion": ${tournamentId}`);
 
     // ── Players, Teams, Rosters ─────────────────────────────────────────
@@ -289,27 +294,51 @@ async function seed() {
         const p = team.players[i];
         const email = toEmail(p.name);
 
-        const playerRes = await client.query(
-          `INSERT INTO players (name, email, status)
-           VALUES ($1, $2, 'active')
-           RETURNING id`,
-          [p.name, email]
-        );
-        const playerId = playerRes.rows[0].id;
-        playerCount++;
+        // players.email is not unique, so look up first to keep reruns idempotent
+        let playerId;
+        const existingPlayer = await client.query('SELECT id FROM players WHERE email = $1', [email]);
+        if (existingPlayer.rows.length > 0) {
+          playerId = existingPlayer.rows[0].id;
+        } else {
+          const playerRes = await client.query(
+            `INSERT INTO players (name, email, status)
+             VALUES ($1, $2, 'active')
+             RETURNING id`,
+            [p.name, email]
+          );
+          playerId = playerRes.rows[0].id;
+          playerCount++;
+        }
 
         // Add to team roster — first player is captain
         const role = i === 0 ? 'captain' : 'regular';
         await client.query(
           `INSERT INTO team_players (team_id, player_id, tournament_id, role, is_active)
-           VALUES ($1, $2, $3, $4, true)
-           ON CONFLICT DO NOTHING`,
+           SELECT $1, $2, $3, $4, true
+           WHERE NOT EXISTS (
+             SELECT 1 FROM team_players WHERE team_id = $1 AND player_id = $2 AND tournament_id = $3
+           )`,
           [teamId, playerId, tournamentId, role]
+        );
+
+        // Per-edition registration (tier + handicap origin)
+        const reg = REGISTRATIONS[`${team.name}|${p.name}`];
+        if (!reg) throw new Error(`No registration entry for ${team.name} / ${p.name} in patorneo_registrations.json`);
+        await client.query(
+          `INSERT INTO tournament_players (tournament_id, player_id, category, handicap_origin, starting_handicap)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (tournament_id, player_id) DO UPDATE SET
+             category          = EXCLUDED.category,
+             handicap_origin   = EXCLUDED.handicap_origin,
+             starting_handicap = EXCLUDED.starting_handicap,
+             updated_at        = CURRENT_TIMESTAMP`,
+          [tournamentId, playerId, reg.category, reg.handicap_origin, reg.starting_handicap]
         );
       }
     }
 
     console.log(`Created ${teamCount} teams, ${playerCount} players`);
+    console.log(`Registered ${Object.keys(REGISTRATIONS).length} players in tournament_players`);
 
     await client.query('COMMIT');
     console.log('\nPatorneo seed completed successfully.');

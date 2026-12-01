@@ -1,0 +1,661 @@
+{
+  "notes": [
+    "Per-edition registration for Patorneo 28 Edicion (loaded into tournament_players by seed-patorneo.js).",
+    "category: oro | plata | bronce | women (null = not yet assigned). Only plata for Murphy Ortiz, Angel Murga and Enrique Esquivel is confirmed.",
+    "handicap_origin / starting_handicap were inferred from the S1-S6 scorecards: carried_over = first card kept until 9 games; new = first series handicapped from itself, then recalculated every session.",
+    "null handicap_origin: either the scorecards fit both rules (14 players) or the player has no games yet."
+  ],
+  "players": [
+    {
+      "team": "800 PLUS",
+      "player": "Benjamin Martinez",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 3
+    },
+    {
+      "team": "800 PLUS",
+      "player": "Charly Ayala",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 0
+    },
+    {
+      "team": "800 PLUS",
+      "player": "Francisco Ruvalcaba",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "800 PLUS",
+      "player": "LUIS DANIEL VARELA",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "800 PLUS",
+      "player": "MANUEL ALVARADO",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 1
+    },
+    {
+      "team": "800 PLUS",
+      "player": "Oswaldo de Luna",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "AUTOMOTRIZ DEL AHORRO",
+      "player": "BETO MORENO",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "AUTOMOTRIZ DEL AHORRO",
+      "player": "Jair Moreno",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 21
+    },
+    {
+      "team": "AUTOMOTRIZ DEL AHORRO",
+      "player": "Jonathan Moreno",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 5
+    },
+    {
+      "team": "AUTOMOTRIZ DEL AHORRO",
+      "player": "Juan Pablo Aguirre",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "AUTOMOTRIZ DEL AHORRO",
+      "player": "Mauricio Aguirre",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 20
+    },
+    {
+      "team": "AUTOMOTRIZ DEL AHORRO",
+      "player": "OMAR AGUIRRE JR",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "AUTOMOTRIZ DEL AHORRO",
+      "player": "Omar Aguirre",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 26
+    },
+    {
+      "team": "AUTOMOTRIZ DEL AHORRO",
+      "player": "Patricia Moreno",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "BOLICHE GDL",
+      "player": "ALFONSO",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 26
+    },
+    {
+      "team": "BOLICHE GDL",
+      "player": "ANDRES",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 39
+    },
+    {
+      "team": "BOLICHE GDL",
+      "player": "BETO",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 48
+    },
+    {
+      "team": "BOLICHE GDL",
+      "player": "FABRIZZIO",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "BOLICHE GDL",
+      "player": "HUGO MEZA",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "BUSTER LEGION",
+      "player": "Arturo Cepeda",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 38
+    },
+    {
+      "team": "BUSTER LEGION",
+      "player": "Carlos Hernandez",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 40
+    },
+    {
+      "team": "BUSTER LEGION",
+      "player": "LUIS JR",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "BUSTER LEGION",
+      "player": "Luis Carlos",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "BUSTER LEGION",
+      "player": "Lupita Lopez",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 66
+    },
+    {
+      "team": "BUSTER LEGION",
+      "player": "Miguel Torres",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 33
+    },
+    {
+      "team": "CHARROS",
+      "player": "AGUSTINA CEBALLOS",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "CHARROS",
+      "player": "Alvaro Na",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 4
+    },
+    {
+      "team": "CHARROS",
+      "player": "Caleb Barragan",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 0
+    },
+    {
+      "team": "CHARROS",
+      "player": "Carlos Serros",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 15
+    },
+    {
+      "team": "CHARROS",
+      "player": "Hugo Brihuega",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 20
+    },
+    {
+      "team": "CHARROS",
+      "player": "JESSI SOTO",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "CHARROS",
+      "player": "Julio Villanueva",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 27
+    },
+    {
+      "team": "ELLAS Y EL",
+      "player": "ADREA CUERVO",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 13
+    },
+    {
+      "team": "ELLAS Y EL",
+      "player": "Armando Vizcarra",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 13
+    },
+    {
+      "team": "ELLAS Y EL",
+      "player": "BENJAMIN RAMIREZ",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "ELLAS Y EL",
+      "player": "EMILIO GALINDO",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 9
+    },
+    {
+      "team": "ELLAS Y EL",
+      "player": "MARU MARTINEZ",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 26
+    },
+    {
+      "team": "ELLAS Y EL",
+      "player": "POLO JR",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "HARD TEAM",
+      "player": "Alexis Ramirez",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 20
+    },
+    {
+      "team": "HARD TEAM",
+      "player": "Emmanuel Gonzalez",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "HARD TEAM",
+      "player": "Juan Ramirez",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 43
+    },
+    {
+      "team": "HARD TEAM",
+      "player": "Murphy Ortiz",
+      "category": "plata",
+      "handicap_origin": "carried_over",
+      "starting_handicap": 30
+    },
+    {
+      "team": "HARD TEAM",
+      "player": "Victor Badillo",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 29
+    },
+    {
+      "team": "LA PANDILLA",
+      "player": "ENRIQUE ESQUIVEL",
+      "category": "plata",
+      "handicap_origin": "carried_over",
+      "starting_handicap": 21
+    },
+    {
+      "team": "LA PANDILLA",
+      "player": "ISRAEL",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "LA PANDILLA",
+      "player": "JORGE",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "LA PANDILLA",
+      "player": "Julio Cesar Plascencia",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "LA PANDILLA",
+      "player": "Miguel Moya",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "LA PANDILLA",
+      "player": "SERGIO ESQUIVEL",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 21
+    },
+    {
+      "team": "LAS COMADRES",
+      "player": "Alex Rodriguez",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 31
+    },
+    {
+      "team": "LAS COMADRES",
+      "player": "Ismael",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "LAS COMADRES",
+      "player": "Itzayana Escamilla",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 61
+    },
+    {
+      "team": "LAS COMADRES",
+      "player": "Marco Contreras",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 32
+    },
+    {
+      "team": "LAS COMADRES",
+      "player": "Mauricio Aguilar",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "LAS COMADRES",
+      "player": "Rebeca Espinosa",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "LOBOS",
+      "player": "Alex Padilla",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 23
+    },
+    {
+      "team": "LOBOS",
+      "player": "Jorge Padilla",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "LOBOS",
+      "player": "Juan Manuel Padilla",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 19
+    },
+    {
+      "team": "LOBOS",
+      "player": "Kuko Comparan",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 30
+    },
+    {
+      "team": "LOBOS",
+      "player": "Ricardo Garcia",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "LOS AZTECAS",
+      "player": "ANGEL FAUSTO",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "LOS AZTECAS",
+      "player": "FELIPE DOMINGUEZ",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "LOS AZTECAS",
+      "player": "GONZALO PALACIOS",
+      "category": null,
+      "handicap_origin": "new",
+      "starting_handicap": null
+    },
+    {
+      "team": "LOS AZTECAS",
+      "player": "MARIO GOMEZ",
+      "category": null,
+      "handicap_origin": "new",
+      "starting_handicap": null
+    },
+    {
+      "team": "LOS AZTECAS",
+      "player": "RENE ROSAS PIPE",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "LOS AZTECAS",
+      "player": "ROGELIO",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "LOS PIOJOS",
+      "player": "Carlos Montes",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 27
+    },
+    {
+      "team": "LOS PIOJOS",
+      "player": "ERIK LOPEZ",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "LOS PIOJOS",
+      "player": "Hugo Lopez",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "LOS PIOJOS",
+      "player": "Hugo Montes",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 4
+    },
+    {
+      "team": "LOS PIOJOS",
+      "player": "Roberto sanchez",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 33
+    },
+    {
+      "team": "LOS PIOJOS",
+      "player": "Sergio Loyola",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 23
+    },
+    {
+      "team": "LOS PIOJOS",
+      "player": "Tono Ruiz",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "PANZER DIVISION",
+      "player": "Alvaro Chaves",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 36
+    },
+    {
+      "team": "PANZER DIVISION",
+      "player": "Angel Murga",
+      "category": "plata",
+      "handicap_origin": "carried_over",
+      "starting_handicap": 28
+    },
+    {
+      "team": "PANZER DIVISION",
+      "player": "Jorge Ortiz",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 17
+    },
+    {
+      "team": "PANZER DIVISION",
+      "player": "Juan Pablo Poblano",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 28
+    },
+    {
+      "team": "PANZER DIVISION",
+      "player": "MIGUEL OROZCO",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "PAPIS TEAM",
+      "player": "JAVIER LARIOS",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 6
+    },
+    {
+      "team": "PAPIS TEAM",
+      "player": "JOSE LUIS MARTINEZ",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "PAPIS TEAM",
+      "player": "LUIS GUILLERMO ESTRADA",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "PAPIS TEAM",
+      "player": "MARCO",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "PAPIS TEAM",
+      "player": "MAX MARTINEZ",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 35
+    },
+    {
+      "team": "PAPIS TEAM",
+      "player": "SCARLETT PADILLA",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "PIN 8",
+      "player": "ALEJANDRO RUBIO",
+      "category": null,
+      "handicap_origin": "new",
+      "starting_handicap": null
+    },
+    {
+      "team": "PIN 8",
+      "player": "CARLOS LARIOS",
+      "category": null,
+      "handicap_origin": "new",
+      "starting_handicap": null
+    },
+    {
+      "team": "PIN 8",
+      "player": "DAVID ROJAS",
+      "category": null,
+      "handicap_origin": "new",
+      "starting_handicap": null
+    },
+    {
+      "team": "PIN PALS",
+      "player": "Andres Carrasco",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 5
+    },
+    {
+      "team": "PIN PALS",
+      "player": "Cipriano Pineda",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "PIN PALS",
+      "player": "Fer Costa",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "PIN PALS",
+      "player": "IRVING SANDOVAL",
+      "category": null,
+      "handicap_origin": null,
+      "starting_handicap": null
+    },
+    {
+      "team": "PIN PALS",
+      "player": "Luis Ordaz",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 18
+    },
+    {
+      "team": "PIN PALS",
+      "player": "Mundo Pineda",
+      "category": null,
+      "handicap_origin": "carried_over",
+      "starting_handicap": 6
+    }
+  ]
+}
