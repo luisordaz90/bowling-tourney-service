@@ -12,6 +12,8 @@ Stack: Node.js · Express 4 · PostgreSQL (pg pool + AsyncLocalStorage) · Pino 
 
 ## Local Setup
 - Copy `.env.example` to `.env.local` and fill in secrets
+- The server connects as `DB_APP_USER` (create it with `npm run db:setup-user`; grants come from migration 032). It won't start without those credentials, or if the role is a superuser or can bypass RLS. `DB_USER` is only for migrations and setup scripts
+- Tests connect as the admin user; `tests/app-role.test.js` runs app flows as `bowling_app` via `PGOPTIONS='-c role=bowling_app'`
 - `SKIP_AUTH=true` bypasses JWT validation locally (only the exact value `true`; the server refuses to start with it when `NODE_ENV=production`)
 - While JWT auth is off (tests or `SKIP_AUTH=true`), `X-User-Role` and `X-Player-Id` headers stand in for the token. They are never read for a request with a verified JWT
 - Requires PostgreSQL running (Docker via `compose.yaml` or native)
