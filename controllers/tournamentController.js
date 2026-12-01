@@ -2,6 +2,7 @@
 // Tournament CRUD operations only.
 const { query, withTransaction } = require('../config/database');
 const { ValidationError, missingReference, notFound } = require('../utils/errors');
+const { toDateOnly } = require('../utils/dates');
 const { toCamelCase } = require('../utils/helpers');
 
 const createTournament = async (req, res, next) => {
@@ -46,7 +47,7 @@ const createTournament = async (req, res, next) => {
                                league_id, schedule_type, ranking_method, scoring_config, season, year, lineup_size)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
        RETURNING *`,
-      [name, description, new Date(startDate), new Date(endDate), parseInt(maxTeams), parseInt(totalSessions), sessionType,
+      [name, description, toDateOnly(startDate, 'startDate'), toDateOnly(endDate, 'endDate'), parseInt(maxTeams), parseInt(totalSessions), sessionType,
        leagueId,
        scheduleType || 'paired', rankingMethod || 'points',
        JSON.stringify(finalConfig),
@@ -123,11 +124,11 @@ const updateTournament = async (req, res, next) => {
     }
     if (startDate !== undefined) {
       updateFields.push(`start_date = $${paramCounter++}`);
-      updateValues.push(new Date(startDate));
+      updateValues.push(toDateOnly(startDate, 'startDate'));
     }
     if (endDate !== undefined) {
       updateFields.push(`end_date = $${paramCounter++}`);
-      updateValues.push(new Date(endDate));
+      updateValues.push(toDateOnly(endDate, 'endDate'));
     }
     if (maxTeams !== undefined) {
       updateFields.push(`max_teams = $${paramCounter++}`);

@@ -2112,8 +2112,8 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         description: { type: string, nullable: true }
-        startDate: { type: string, format: date-time }
-        endDate: { type: string, format: date-time }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
         maxTeams: { type: integer }
         totalSessions: { type: integer }
         sessionType: { type: string, example: weekly }
@@ -2211,8 +2211,8 @@ components:
                   tournamentId: { type: string, format: uuid }
                   tournamentName: { type: string }
                   tournamentStatus: { $ref: '#/components/schemas/TournamentStatus' }
-                  startDate: { type: string, format: date-time }
-                  endDate: { type: string, format: date-time }
+                  startDate: { type: string, format: date }
+                  endDate: { type: string, format: date }
                   leagueId: { type: string, format: uuid }
                   leagueName: { type: string }
     TeamCreate:
@@ -2273,8 +2273,8 @@ components:
         tournamentId: { type: string, format: uuid }
         tournamentName: { type: string }
         tournamentStatus: { $ref: '#/components/schemas/TournamentStatus' }
-        startDate: { type: string, format: date-time }
-        endDate: { type: string, format: date-time }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
 
     # ── Me ────────────────────────────────────────────────────────────────────
     MyTeam:
@@ -2291,8 +2291,8 @@ components:
         tournamentId: { type: string, format: uuid }
         tournamentName: { type: string }
         tournamentStatus: { $ref: '#/components/schemas/TournamentStatus' }
-        startDate: { type: string, format: date-time }
-        endDate: { type: string, format: date-time }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
         leagueId: { type: string, format: uuid }
         leagueName: { type: string }
     MyLeague:
@@ -2319,7 +2319,7 @@ components:
               tournamentStatus: { $ref: '#/components/schemas/TournamentStatus' }
               role: { $ref: '#/components/schemas/RosterRole' }
               joinedDate: { type: string, format: date-time }
-              startDate: { type: string, format: date-time }
+              startDate: { type: string, format: date }
         overallStatistics:
           type: object
           properties:
@@ -2341,7 +2341,7 @@ components:
               teamId: { type: string, format: uuid, nullable: true }
               matchId: { type: string, format: uuid, nullable: true }
               sessionName: { type: string }
-              sessionDate: { type: string, format: date-time }
+              sessionDate: { type: string, format: date }
               tournamentName: { type: string }
               scores: { type: array, items: { type: integer } }
               totalPins: { type: integer }
@@ -2373,8 +2373,8 @@ components:
         lastUpdated: { type: string, format: date-time }
         tournamentName: { type: string }
         tournamentStatus: { $ref: '#/components/schemas/TournamentStatus' }
-        startDate: { type: string, format: date-time }
-        endDate: { type: string, format: date-time }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
         sessionType: { type: string }
     LeagueHistoryEntry:
       type: object
@@ -2452,7 +2452,7 @@ components:
         tournamentId: { type: string, format: uuid }
         sessionNumber: { type: integer }
         sessionName: { type: string }
-        sessionDate: { type: string, format: date-time }
+        sessionDate: { type: string, format: date }
         status: { $ref: '#/components/schemas/SessionStatus' }
         notes: { type: string, nullable: true }
     SessionEnriched:
@@ -2616,7 +2616,7 @@ components:
         winnerTeamId: { type: string, format: uuid, nullable: true }
         sessionId: { type: string, format: uuid, nullable: true }
         sessionNumber: { type: integer, nullable: true }
-        matchDate: { type: string, format: date-time, nullable: true }
+        matchDate: { type: string, format: date, nullable: true }
         matchName: { type: string, nullable: true }
         status: { $ref: '#/components/schemas/MatchStatus' }
         handicaps: { type: object, description: Per-player handicaps frozen for this match }
@@ -2648,7 +2648,7 @@ components:
         - type: object
           properties:
             sessionName: { type: string, nullable: true }
-            sessionDate: { type: string, format: date-time, nullable: true }
+            sessionDate: { type: string, format: date, nullable: true }
             winnerTeamDetails: { allOf: [{ $ref: '#/components/schemas/TeamRef' }], nullable: true }
             sessionDetails:
               type: object
@@ -2656,7 +2656,7 @@ components:
               properties:
                 id: { type: string, format: uuid }
                 name: { type: string }
-                date: { type: string, format: date-time }
+                date: { type: string, format: date }
     RoundMatches:
       type: object
       properties:

@@ -16,6 +16,9 @@ const { Pool, types } = require('pg');
 // BIGINT (including COUNT(*) and SUM of integers) as strings by default.
 types.setTypeParser(types.builtins.NUMERIC, value => parseFloat(value));
 types.setTypeParser(types.builtins.INT8, value => parseInt(value, 10));
+// Calendar dates stay 'YYYY-MM-DD' strings (Convention 6, KAN-81); the default parser
+// makes a JS Date at local midnight, which shifts the day once serialized as UTC.
+types.setTypeParser(types.builtins.DATE, value => value);
 
 const isTest = process.env.NODE_ENV === 'test';
 if (!isTest && (!process.env.DB_APP_USER || !process.env.DB_APP_PASSWORD)) {

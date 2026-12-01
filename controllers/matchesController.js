@@ -1,6 +1,7 @@
 // controllers/matchesController.js
 const { query, withTransaction } = require('../config/database');
 const { ConflictError, ValidationError, missingReference, notFound } = require('../utils/errors');
+const { toDateOnly } = require('../utils/dates');
 
 const getMatchById = async (req, res, next) => {
   try {
@@ -228,7 +229,7 @@ const createMatch = async (req, res, next) => {
          RETURNING *`,
         [req.params.tournamentId, homeTeamId, awayTeamId,
          sessionId || null, sessionNumber || null,
-         matchDate ? new Date(matchDate) : null, matchName || null]
+         toDateOnly(matchDate, 'matchDate'), matchName || null]
       );
 
       return matchResult.rows[0];

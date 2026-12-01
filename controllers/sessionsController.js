@@ -2,6 +2,7 @@
 // Flat session endpoints — tournamentId comes from body/query instead of URL params.
 const { query, withTransaction } = require('../config/database');
 const { ConflictError, ValidationError, missingReference, notFound } = require('../utils/errors');
+const { toDateOnly } = require('../utils/dates');
 const { toCamelCase } = require('../utils/helpers');
 
 const createSession = async (req, res, next) => {
@@ -26,7 +27,7 @@ const createSession = async (req, res, next) => {
         `INSERT INTO tournament_sessions (tournament_id, session_number, session_name, session_date, notes)
          VALUES ($1, $2, $3, $4, $5)
          RETURNING *`,
-        [tournamentId, parseInt(sessionNumber), sessionName || `Session ${sessionNumber}`, new Date(sessionDate), notes || null]
+        [tournamentId, parseInt(sessionNumber), sessionName || `Session ${sessionNumber}`, toDateOnly(sessionDate, 'sessionDate'), notes || null]
       );
 
       return toCamelCase(result.rows[0]);
