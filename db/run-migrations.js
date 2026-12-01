@@ -17,7 +17,7 @@ const pool = new Pool({
   host:     process.env.DB_HOST     || 'localhost',
   database: process.env.DB_NAME     || 'bowling-tournament',
   password: process.env.DB_PASSWORD || 'example',
-  port:     parseInt(process.env.DB_PORT || '5432'),
+  port:     parseInt(process.env.DB_PORT || '5435'),
 });
 
 const MIGRATIONS_DIR = path.join(__dirname, 'migrations');

@@ -17,7 +17,7 @@ dotenv.config({ path: join(__dirname, '../.env.local') });
 const DB_USER = process.env.DB_USER || 'postgres';
 const DB_HOST = process.env.DB_HOST || 'localhost';
 const DB_PASSWORD = process.env.DB_PASSWORD || 'example';
-const DB_PORT = parseInt(process.env.DB_PORT || '5432');
+const DB_PORT = parseInt(process.env.DB_PORT || '5435');
 const TEST_DB = 'bowling-tourney-test';
 
 export async function setup() {

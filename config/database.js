@@ -31,7 +31,7 @@ const dbConfig = {
   host:     process.env.DB_HOST          || 'localhost',
   database: process.env.DB_NAME          || 'bowling-tournament',
   password: process.env.DB_APP_PASSWORD  || (isTest ? process.env.DB_PASSWORD || 'password' : undefined),
-  port:     process.env.DB_PORT          || 5432,
+  port:     process.env.DB_PORT          || 5435,
   ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
   max: 20,
   idleTimeoutMillis: 30000,
