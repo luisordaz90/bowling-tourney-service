@@ -8,7 +8,7 @@
 // operation that no longer violates the rule: remove it from the list in the PR
 // that fixes it. Deprecated operations are exempt; they keep their shape until
 // they are removed.
-const { loadSpec, deref, specOperations, usesSchema, nonCamelKeys } = require('./contract/oas');
+const { loadSpec, deref, specOperations, usesSchema, nonCamelKeys, validate } = require('./contract/oas');
 
 const spec = loadSpec();
 const operations = Object.entries(specOperations(spec)).filter(([, o]) => !o.deprecated);
@@ -100,5 +100,21 @@ describe('API response conventions', () => {
     });
   });
 
-  it.todo('6. date-time values are UTC with Z, date values are YYYY-MM-DD (KAN-81)');
+  // Convention 6 is checked on live values by the contract tests' validator; this
+  // makes sure the validator keeps enforcing it.
+  describe('time formats', () => {
+    const date = { type: 'string', format: 'date' };
+    const dateTime = { type: 'string', format: 'date-time' };
+
+    it('date values are YYYY-MM-DD', () => {
+      expect(validate(spec, date, '2026-03-01')).toEqual([]);
+      expect(validate(spec, date, '2026-03-01T00:00:00.000Z')).not.toEqual([]);
+    });
+
+    it('date-time values are ISO 8601 in UTC', () => {
+      expect(validate(spec, dateTime, '2026-03-01T18:30:00.000Z')).toEqual([]);
+      expect(validate(spec, dateTime, '2026-03-01 18:30:00')).not.toEqual([]);
+      expect(validate(spec, dateTime, '2026-03-01T18:30:00-06:00')).not.toEqual([]);
+    });
+  });
 });

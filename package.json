@@ -4,7 +4,7 @@
   "description": "Modular bowling tournament management API",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
+    "start": "TZ=UTC node server.js",
     "dev": "nodemon server.js",
     "db:migrate": "node db/run-migrations.js",
     "db:setup-user": "node db/setup-app-user.js",
