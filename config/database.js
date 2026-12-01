@@ -4,16 +4,10 @@
 //   DB_APP_USER / DB_APP_PASSWORD  — low-privilege bowling_app role (used by the server)
 //   DB_USER     / DB_PASSWORD      — superuser fallback (used by run-migrations.js directly)
 //
-// The app pool connects as bowling_app and is subject to RLS policies.
-// The migration runner creates its own pool using the admin credentials so that
-// it bypasses RLS and can execute DDL freely.
+// The app pool connects as bowling_app. The migration runner creates its own pool
+// using the admin credentials so that it can execute DDL.
 
 const { Pool } = require('pg');
-const { AsyncLocalStorage } = require('async_hooks');
-
-// Stores the team ID for the duration of a request so that withTransaction
-// can apply SET LOCAL for RLS. Set by requireTeamContext middleware.
-const requestContext = new AsyncLocalStorage();
 
 const dbConfig = {
   user:     process.env.DB_APP_USER      || process.env.DB_USER     || 'postgres',
@@ -51,17 +45,10 @@ const query = async (text, params) => {
 // Transaction helper.
 //
 // Always creates a fresh client + transaction with proper COMMIT/ROLLBACK.
-// If requireTeamContext set a teamId in requestContext, SET LOCAL is applied
-// so RLS policies see the correct team scope.
 const withTransaction = async (callback) => {
-  const teamId = requestContext.getStore()?.teamId;
-
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    if (teamId) {
-      await client.query(`SET LOCAL app.current_team_id = '${teamId}'`);
-    }
     const result = await callback(client);
     await client.query('COMMIT');
     return result;
@@ -85,7 +72,6 @@ const closePool = async () => {
 module.exports = {
   query,
   withTransaction,
-  requestContext,
   pool,
   closePool,
 };

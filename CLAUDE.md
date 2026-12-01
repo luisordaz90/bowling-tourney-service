@@ -24,14 +24,14 @@ Stack: Node.js · Express 4 · PostgreSQL (pg pool + AsyncLocalStorage) · Pino 
 - New endpoints should use flat routes
 
 ### RBAC
-- `resolveRoles` middleware resolves user roles from DB (super_admin, league_admin, team_captain, player)
-- `authorize(roles[])` middleware gates access
-- Team-scoped queries use `requireTeamContext` with RLS via `bowling_app` role
+- `loadAccessContext` builds `req.access = { playerId, superadmin, adminOfLeagues, memberships }` per request (see Permissions below)
+- `authorize(permission)` gates each write route against the resource's owner
+- No row-level security: access control lives in the service (decision KAN-32 e)
 
 ### Database
 - Migrations are sequential SQL files in `db/migrations/` (001–028+)
 - Use `query()` from `config/database.js` for simple queries
-- Use AsyncLocalStorage client for transaction/RLS-scoped work
+- Use `withTransaction()` from `config/database.js` for multi-statement writes; respond only after it resolves
 - Player lookup cached in-memory (5min TTL) in `requirePlayer`
 
 ### Scoring Domain
