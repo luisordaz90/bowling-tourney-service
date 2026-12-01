@@ -32,6 +32,21 @@ describe('Contract: routes vs spec', () => {
     expect(mismatched).toEqual([]);
   });
 
+  // Pieces added ahead of the ticket that uses them.
+  const UNUSED_ON_PURPOSE = {
+    'schemas/Pagination': 'KAN-26',
+    'parameters/LimitParam': 'KAN-26',
+    'parameters/CursorParam': 'KAN-26',
+  };
+
+  it('every component is referenced (no dead spec entries)', () => {
+    const refs = new Set(collectRefs(spec));
+    const unused = ['schemas', 'responses', 'parameters']
+      .flatMap(section => Object.keys(spec.components[section] || {}).map(name => `${section}/${name}`))
+      .filter(key => !refs.has(`#/components/${key}`) && !UNUSED_ON_PURPOSE[key]);
+    expect(unused).toEqual([]);
+  });
+
   it('every $ref resolves', () => {
     const unresolved = collectRefs(spec).filter(ref => {
       try { resolveRef(spec, ref); return false; } catch { return true; }

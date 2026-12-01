@@ -1912,11 +1912,6 @@ components:
   responses:
     NoContent:
       description: Success, no body
-    Message:
-      description: Success
-      content:
-        application/json:
-          schema: { $ref: '#/components/schemas/Message' }
     BadRequest:
       description: Invalid or missing input
       content:
@@ -1964,11 +1959,6 @@ components:
       properties:
         cursor: { type: string, nullable: true, description: Cursor for the next page; null on the last page }
         limit: { type: integer, description: Page size applied to this response }
-    Message:
-      type: object
-      required: [message]
-      properties:
-        message: { type: string }
     Health:
       type: object
       properties:
@@ -2615,13 +2605,6 @@ components:
               expected: { type: integer }
               actual: { type: integer }
         isValid: { type: boolean }
-    ScheduleDeleteResult:
-      type: object
-      properties:
-        message: { type: string }
-        removedMatches: { type: integer }
-        removedSessions: { type: integer }
-
     # ── Matches ───────────────────────────────────────────────────────────────
     Match:
       type: object
