@@ -2,18 +2,27 @@
 //
 // Two credential tiers:
 //   DB_APP_USER / DB_APP_PASSWORD  — low-privilege bowling_app role (used by the server)
-//   DB_USER     / DB_PASSWORD      — superuser fallback (used by run-migrations.js directly)
+//   DB_USER     / DB_PASSWORD      — admin role (used by run-migrations.js and the setup
+//                                    scripts directly, never by the server)
 //
-// The app pool connects as bowling_app. The migration runner creates its own pool
-// using the admin credentials so that it can execute DDL.
+// Outside tests the server requires the app credentials: there is no fallback to the
+// admin user, and server.js refuses to start if the connected role is a superuser
+// or can bypass RLS (KAN-74). Tests connect as the admin user unless a suite sets
+// PGOPTIONS='-c role=bowling_app'.
 
 const { Pool } = require('pg');
 
+const isTest = process.env.NODE_ENV === 'test';
+if (!isTest && (!process.env.DB_APP_USER || !process.env.DB_APP_PASSWORD)) {
+  throw new Error('DB_APP_USER and DB_APP_PASSWORD must be set: the server connects as the '
+    + 'low-privilege app role (create it with `npm run db:setup-user`)');
+}
+
 const dbConfig = {
-  user:     process.env.DB_APP_USER      || process.env.DB_USER     || 'postgres',
+  user:     process.env.DB_APP_USER      || (isTest ? process.env.DB_USER || 'postgres' : undefined),
   host:     process.env.DB_HOST          || 'localhost',
   database: process.env.DB_NAME          || 'bowling-tournament',
-  password: process.env.DB_APP_PASSWORD  || process.env.DB_PASSWORD || 'password',
+  password: process.env.DB_APP_PASSWORD  || (isTest ? process.env.DB_PASSWORD || 'password' : undefined),
   port:     process.env.DB_PORT          || 5432,
   ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
   max: 20,
@@ -60,6 +69,19 @@ const withTransaction = async (callback) => {
   }
 };
 
+// Throws if the connected role could get around the service's access control.
+async function assertLeastPrivilege() {
+  const result = await pool.query(
+    'SELECT current_user AS role, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user'
+  );
+  const { role, rolsuper, rolbypassrls } = result.rows[0];
+  if (rolsuper || rolbypassrls) {
+    throw new Error(`Connected as "${role}", which is a superuser or can bypass RLS. `
+      + 'The server must connect as the low-privilege app role (DB_APP_USER).');
+  }
+  return role;
+}
+
 const closePool = async () => {
   try {
     await pool.end();
@@ -72,6 +94,7 @@ const closePool = async () => {
 module.exports = {
   query,
   withTransaction,
+  assertLeastPrivilege,
   pool,
   closePool,
 };

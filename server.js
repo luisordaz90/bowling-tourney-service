@@ -12,7 +12,7 @@ const swaggerUi = require('swagger-ui-express');
 const { auth } = require('express-oauth2-jwt-bearer');
 
 // Import database configuration
-const { pool, closePool } = require('./config/database');
+const { pool, closePool, assertLeastPrivilege } = require('./config/database');
 const { toCamelCase } = require('./utils/helpers');
 
 
@@ -203,14 +203,16 @@ const server = app.listen(PORT, () => {
     healthCheck: `http://localhost:${PORT}/api/health`
   }, `🎳 Bowling Tournament API running on port ${PORT}`);
   
-  // Test database connection on startup
-  pool.query('SELECT NOW() as connection_time')
-    .then(result => {
-      logger.info(`🗄️  Database connected at: ${result.rows[0].connection_time}`);
+  if (process.env.NODE_ENV === 'test') return;
+
+  // Check the database connection and refuse to run with an over-privileged role
+  assertLeastPrivilege()
+    .then(role => {
+      logger.info(`🗄️  Database connected as ${role}`);
     })
     .catch(error => {
-      logger.error('❌ Database connection failed:', error.message);
-      logger.error('Please check your database configuration in .env file');
+      logger.error(`❌ ${error.message}`);
+      process.exit(1);
     });
 });
 
