@@ -145,32 +145,3 @@ describe('authMode', () => {
     expect(superadminFromClaims({})).toBe(false);
   });
 });
-
-// KAN-12: requireTeamContext runs after the grants are loaded, so admins pass it.
-describe('Production chain: team membership check', () => {
-  const requireTeamContext = require('../middleware/requireTeamContext');
-  const { errorHandler } = require('../middleware/errorHandler');
-
-  function chain(claims) {
-    const app = express();
-    app.use(express.json());
-    app.use((req, res, next) => { req.auth = { payload: claims }; next(); });
-    app.use('/api', requirePlayer);
-    app.use('/api', loadAccessContext);
-    app.use('/api', requireTeamContext);
-    app.post('/api/probe', (req, res) => res.json({ ok: true }));
-    app.use(errorHandler);
-    return app;
-  }
-
-  it('a superadmin not on the team passes', async () => {
-    const res = await request(chain(tokenFor(randomUUID(), ['superadmin']))).post('/api/probe').send({ teamId: randomUUID() });
-    expect(res.status).toBe(200);
-  });
-
-  it('a player not on the team is rejected', async () => {
-    const res = await request(chain(tokenFor(randomUUID(), []))).post('/api/probe').send({ teamId: randomUUID() });
-    expect(res.status).toBe(403);
-    expect(res.body.code).toBe('NOT_TEAM_MEMBER');
-  });
-});

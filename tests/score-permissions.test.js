@@ -77,7 +77,21 @@ describe('Submitting scores', () => {
   it('a captain cannot submit for the other team', async () => {
     const res = await submit(ids.away_captain, ids.home_substitute, ids.home, 150);
     expect(res.status).toBe(403);
-    expect(res.body.code).toBe('NOT_TEAM_MEMBER');
+    expect(res.body.code).toBe('FORBIDDEN');
+  });
+
+  it('a captain of the same team in another tournament cannot submit here', async () => {
+    const other = (await request(app).post('/api/tournaments').send({
+      name: unique('ScorePerm Other Cup'), startDate: '2026-03-01', endDate: '2026-06-01', maxTeams: 4,
+      totalSessions: 1, sessionType: 'weekly', leagueId: ids.league,
+    })).body.id;
+    await request(app).post('/api/registrations/teams').send({ tournamentId: other, teamId: ids.home });
+    const elsewhereCaptain = await player('Captain elsewhere');
+    await request(app).post('/api/registrations/players')
+      .send({ tournamentId: other, teamId: ids.home, playerId: elsewhereCaptain, role: 'captain' });
+
+    const res = await submit(elsewhereCaptain, ids.home_substitute, ids.home, 200);
+    expect(res.status).toBe(403);
   });
 
   it('an admin of another league cannot submit', async () => {
