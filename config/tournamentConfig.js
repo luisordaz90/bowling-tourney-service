@@ -20,7 +20,7 @@ const SCHEMA = {
     lineup_size: int(1),
   },
   registration: {
-    max_teams: int(2),
+    max_teams: int(1),
     roster_min: int(1),
     roster_max: int(1, { nullable: true }),
   },

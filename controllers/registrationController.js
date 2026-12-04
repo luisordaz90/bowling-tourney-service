@@ -1,8 +1,9 @@
 // controllers/registrationController.js
 // Team and player registration within tournaments.
 const { query, withTransaction } = require('../config/database');
-const { ConflictError, NotFoundError, ValidationError, missingReference, notFound } = require('../utils/errors');
+const { NotFoundError, ValidationError, notFound } = require('../utils/errors');
 const { toCamelCase } = require('../utils/helpers');
+const { registerTeam, addRosterPlayer } = require('../utils/registrationRules');
 
 const registerTeamToTournament = async (req, res, next) => {
   try {
@@ -12,48 +13,10 @@ const registerTeamToTournament = async (req, res, next) => {
       throw new ValidationError('Team ID is required');
     }
 
-    const payload = await withTransaction(async (client) => {
-      // Check if tournament exists
-      const tournamentResult = await client.query('SELECT * FROM tournaments WHERE id = $1', [req.params.tournamentId]);
-      if (tournamentResult.rows.length === 0) {
-        throw notFound('Tournament');
-      }
-      const tournament = tournamentResult.rows[0];
-
-      // Check if team exists
-      const teamResult = await client.query('SELECT * FROM teams WHERE id = $1', [teamId]);
-      if (teamResult.rows.length === 0) {
-        throw missingReference('Team');
-      }
-
-      // Check if tournament is full
-      const teamCountResult = await client.query(
-        'SELECT COUNT(*) FROM tournament_teams WHERE tournament_id = $1',
-        [req.params.tournamentId]
-      );
-      if (parseInt(teamCountResult.rows[0].count) >= tournament.max_teams) {
-        throw new ConflictError('Tournament is full', 'TOURNAMENT_FULL');
-      }
-
-      // Check if team is already registered
-      const existingResult = await client.query(
-        'SELECT id FROM tournament_teams WHERE tournament_id = $1 AND team_id = $2',
-        [req.params.tournamentId, teamId]
-      );
-      if (existingResult.rows.length > 0) {
-        throw new ConflictError('Team is already registered for this tournament', 'TEAM_ALREADY_REGISTERED');
-      }
-
-      // Register team
-      const result = await client.query(
-        `INSERT INTO tournament_teams (tournament_id, team_id, seed_number)
-         VALUES ($1, $2, $3)
-         RETURNING *`,
-        [req.params.tournamentId, teamId, seedNumber || null]
-      );
-
-      return toCamelCase(result.rows[0]);
-    });
+    // Tournament in the URL (404 when unknown); team in the body (400)
+    const payload = await withTransaction(async (client) => toCamelCase(await registerTeam(
+      client, { tournamentId: req.params.tournamentId, teamId, seedNumber }, { missingTournament: notFound },
+    )));
     res.status(201).json(payload);
   } catch (error) {
     next(error);
@@ -135,53 +98,12 @@ const registerPlayerToTeamInTournament = async (req, res, next) => {
       throw new ValidationError('Invalid player role');
     }
 
-    const payload = await withTransaction(async (client) => {
-      // Check if tournament exists
-      const tournamentResult = await client.query('SELECT id FROM tournaments WHERE id = $1', [req.params.tournamentId]);
-      if (tournamentResult.rows.length === 0) {
-        throw notFound('Tournament');
-      }
-
-      // Check if team exists
-      const teamResult = await client.query('SELECT id FROM teams WHERE id = $1', [req.params.teamId]);
-      if (teamResult.rows.length === 0) {
-        throw notFound('Team');
-      }
-
-      // Check if player exists
-      const playerResult = await client.query('SELECT id FROM players WHERE id = $1', [playerId]);
-      if (playerResult.rows.length === 0) {
-        throw missingReference('Player');
-      }
-
-      // Check if team is registered in tournament
-      const teamTournamentResult = await client.query(
-        'SELECT id FROM tournament_teams WHERE tournament_id = $1 AND team_id = $2',
-        [req.params.tournamentId, req.params.teamId]
-      );
-      if (teamTournamentResult.rows.length === 0) {
-        throw new ConflictError('Team is not registered in this tournament', 'TEAM_NOT_REGISTERED');
-      }
-
-      // Check if player is already assigned to this team in this tournament
-      const existingResult = await client.query(
-        'SELECT id FROM team_players WHERE tournament_id = $1 AND team_id = $2 AND player_id = $3',
-        [req.params.tournamentId, req.params.teamId, playerId]
-      );
-      if (existingResult.rows.length > 0) {
-        throw new ConflictError('Player is already assigned to this team in this tournament', 'PLAYER_ALREADY_ON_ROSTER');
-      }
-
-      // Assign player to team
-      const result = await client.query(
-        `INSERT INTO team_players (team_id, player_id, tournament_id, role)
-         VALUES ($1, $2, $3, $4)
-         RETURNING *`,
-        [req.params.teamId, playerId, req.params.tournamentId, role || 'regular']
-      );
-
-      return toCamelCase(result.rows[0]);
-    });
+    // Tournament and team in the URL (404 when unknown); player in the body (400)
+    const payload = await withTransaction(async (client) => toCamelCase(await addRosterPlayer(
+      client,
+      { tournamentId: req.params.tournamentId, teamId: req.params.teamId, playerId, role },
+      { missingTournament: notFound, missingTeam: notFound },
+    )));
     res.status(201).json(payload);
   } catch (error) {
     next(error);
