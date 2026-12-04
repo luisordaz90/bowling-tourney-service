@@ -1,0 +1,138 @@
+// utils/registrationRules.js
+// Registration rules (KAN-76), shared by the flat and nested registration routes.
+// Run inside withTransaction(): the tournament row (capacity) and the team's
+// registration row (roster size) are locked, so concurrent requests can't both take
+// the last place.
+//
+//   team registration  tournament is draft · team type matches the entry type ·
+//                      capacity counts non-withdrawn teams
+//   roster add         tournament not completed/cancelled (substitutes join during
+//                      play) · roster below rosterMax · a removed player is
+//                      reactivated · one active team per player per league
+
+const { ConflictError, missingReference } = require('./errors');
+
+const TEAM_TYPE_FOR_ENTRY = { team: 'standard', solo: 'solo' };
+const CLOSED = ['completed', 'cancelled'];
+
+// How a missing referenced row is reported: missingReference (400, ID in the body)
+// by default, or notFound (404) when the ID is the URL's resource.
+const missing = (options, resource) => (options[`missing${resource}`] || missingReference)(resource);
+
+async function lockTournament(client, tournamentId, options) {
+  const result = await client.query('SELECT * FROM tournaments WHERE id = $1 FOR UPDATE', [tournamentId]);
+  if (result.rows.length === 0) throw missing(options, 'Tournament');
+  return result.rows[0];
+}
+
+async function registerTeam(client, { tournamentId, teamId, seedNumber }, options = {}) {
+  const tournament = await lockTournament(client, tournamentId, options);
+
+  const teamResult = await client.query('SELECT id, team_type FROM teams WHERE id = $1', [teamId]);
+  if (teamResult.rows.length === 0) throw missing(options, 'Team');
+  const team = teamResult.rows[0];
+
+  if (tournament.status !== 'draft') {
+    throw new ConflictError('Teams can only register while the tournament is a draft', 'TOURNAMENT_NOT_DRAFT');
+  }
+  if (team.team_type !== TEAM_TYPE_FOR_ENTRY[tournament.entry_type]) {
+    throw new ConflictError(
+      tournament.entry_type === 'solo'
+        ? 'This tournament takes individual entrants (solo teams) only'
+        : 'Solo teams can only enter solo tournaments',
+      'ENTRY_TYPE_MISMATCH',
+      { entryType: tournament.entry_type, teamType: team.team_type },
+    );
+  }
+
+  const existing = await client.query(
+    'SELECT id, status FROM tournament_teams WHERE tournament_id = $1 AND team_id = $2', [tournamentId, teamId]
+  );
+  if (existing.rows.length > 0 && existing.rows[0].status !== 'withdrawn') {
+    throw new ConflictError('Team is already registered for this tournament', 'TEAM_ALREADY_REGISTERED');
+  }
+
+  const maxTeams = tournament.config.registration.max_teams;
+  const registered = await client.query(
+    "SELECT COUNT(*) AS n FROM tournament_teams WHERE tournament_id = $1 AND status <> 'withdrawn'", [tournamentId]
+  );
+  if (registered.rows[0].n >= maxTeams) {
+    throw new ConflictError('Tournament is full', 'TOURNAMENT_FULL', { maxTeams });
+  }
+
+  // A withdrawn team that registers again gets its registration back.
+  const result = existing.rows.length > 0
+    ? await client.query(
+      `UPDATE tournament_teams SET status = 'registered', seed_number = $2, registration_date = CURRENT_TIMESTAMP
+       WHERE id = $1 RETURNING *`,
+      [existing.rows[0].id, seedNumber || null]
+    )
+    : await client.query(
+      'INSERT INTO tournament_teams (tournament_id, team_id, seed_number) VALUES ($1, $2, $3) RETURNING *',
+      [tournamentId, teamId, seedNumber || null]
+    );
+  return result.rows[0];
+}
+
+async function addRosterPlayer(client, { tournamentId, teamId, playerId, role }, options = {}) {
+  const tournament = await lockTournament(client, tournamentId, options);
+
+  const teamResult = await client.query('SELECT id FROM teams WHERE id = $1', [teamId]);
+  if (teamResult.rows.length === 0) throw missing(options, 'Team');
+  const playerResult = await client.query('SELECT id FROM players WHERE id = $1', [playerId]);
+  if (playerResult.rows.length === 0) throw missing(options, 'Player');
+
+  if (CLOSED.includes(tournament.status)) {
+    throw new ConflictError(`Rosters can't change once the tournament is ${tournament.status}`, 'TOURNAMENT_CLOSED');
+  }
+
+  const registration = await client.query(
+    'SELECT id, status FROM tournament_teams WHERE tournament_id = $1 AND team_id = $2 FOR UPDATE',
+    [tournamentId, teamId]
+  );
+  if (registration.rows.length === 0 || registration.rows[0].status === 'withdrawn') {
+    throw new ConflictError('Team is not registered in this tournament', 'TEAM_NOT_REGISTERED');
+  }
+
+  const existing = await client.query(
+    'SELECT id, is_active FROM team_players WHERE tournament_id = $1 AND team_id = $2 AND player_id = $3',
+    [tournamentId, teamId, playerId]
+  );
+  if (existing.rows.length > 0 && existing.rows[0].is_active) {
+    throw new ConflictError('Player is already assigned to this team in this tournament', 'PLAYER_ALREADY_ON_ROSTER');
+  }
+
+  const rosterMax = tournament.config.registration.roster_max;
+  if (rosterMax !== null && rosterMax !== undefined) {
+    const active = await client.query(
+      'SELECT COUNT(*) AS n FROM team_players WHERE tournament_id = $1 AND team_id = $2 AND is_active',
+      [tournamentId, teamId]
+    );
+    if (active.rows[0].n >= rosterMax) {
+      throw new ConflictError('The team roster is full', 'ROSTER_FULL', { rosterMax });
+    }
+  }
+
+  try {
+    // A removed player rejoins on the same row, keeping their history.
+    const result = existing.rows.length > 0
+      ? await client.query(
+        `UPDATE team_players SET is_active = true, left_date = NULL, role = COALESCE($2, role)
+         WHERE id = $1 RETURNING *`,
+        [existing.rows[0].id, role || null]
+      )
+      : await client.query(
+        'INSERT INTO team_players (team_id, player_id, tournament_id, role) VALUES ($1, $2, $3, $4) RETURNING *',
+        [teamId, playerId, tournamentId, role || 'regular']
+      );
+    return result.rows[0];
+  } catch (error) {
+    // validate_player_team_assignment (migration 008): one active team per player per league
+    if (error.code === 'P0001' && /another team in this league/.test(error.message)) {
+      throw new ConflictError(error.message, 'PLAYER_IN_OTHER_TEAM');
+    }
+    throw error;
+  }
+}
+
+module.exports = { registerTeam, addRosterPlayer };

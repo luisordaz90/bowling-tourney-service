@@ -595,7 +595,7 @@ paths:
     post:
       tags: [Registrations]
       summary: Register a team in a tournament
-      description: 'Permission: superadmin, or admin of the tournament''s league.'
+      description: 'Permission: superadmin, or admin of the tournament''s league. Registration rules (409 codes): tournament must be `draft` (`TOURNAMENT_NOT_DRAFT`); a team tournament takes standard teams and a solo tournament solo teams (`ENTRY_TYPE_MISMATCH`); at most `config.registration.maxTeams` non-withdrawn teams (`TOURNAMENT_FULL`); `TEAM_ALREADY_REGISTERED`. A withdrawn team that registers again gets its registration back.'
       requestBody:
         required: true
         content:
@@ -651,7 +651,7 @@ paths:
     post:
       tags: [Registrations]
       summary: Add a player to a team's roster in a tournament
-      description: 'Permission: superadmin, admin of the tournament''s league, or the team''s captain in that tournament.'
+      description: 'Permission: superadmin, admin of the tournament''s league, or the team''s captain in that tournament. Roster rules (409 codes): not once the tournament is completed or cancelled (`TOURNAMENT_CLOSED`); the team must be registered (`TEAM_NOT_REGISTERED`); at most `config.registration.rosterMax` active players (`ROSTER_FULL`); one active team per player per league (`PLAYER_IN_OTHER_TEAM`); `PLAYER_ALREADY_ON_ROSTER`. A removed player rejoins on the same roster row.'
       requestBody:
         required: true
         content:
@@ -1343,6 +1343,7 @@ paths:
               schema: { type: array, items: { $ref: '#/components/schemas/TournamentTeamWithDetails' } }
         '500': { $ref: '#/components/responses/ServerError' }
     post:
+      description: 'Registration rules (409 codes): tournament must be `draft` (`TOURNAMENT_NOT_DRAFT`); a team tournament takes standard teams and a solo tournament solo teams (`ENTRY_TYPE_MISMATCH`); at most `config.registration.maxTeams` non-withdrawn teams (`TOURNAMENT_FULL`); `TEAM_ALREADY_REGISTERED`. A withdrawn team that registers again gets its registration back.'
       tags: [Deprecated]
       deprecated: true
       summary: 'Use POST /api/registrations/teams'
@@ -1397,6 +1398,7 @@ paths:
               schema: { type: array, items: { $ref: '#/components/schemas/TeamPlayerWithDetails' } }
         '500': { $ref: '#/components/responses/ServerError' }
     post:
+      description: 'Roster rules (409 codes): not once the tournament is completed or cancelled (`TOURNAMENT_CLOSED`); the team must be registered (`TEAM_NOT_REGISTERED`); at most `config.registration.rosterMax` active players (`ROSTER_FULL`); one active team per player per league (`PLAYER_IN_OTHER_TEAM`); `PLAYER_ALREADY_ON_ROSTER`. A removed player rejoins on the same roster row.'
       tags: [Deprecated]
       deprecated: true
       summary: 'Use POST /api/registrations/players'
