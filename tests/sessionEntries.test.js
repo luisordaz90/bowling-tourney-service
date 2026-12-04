@@ -73,6 +73,10 @@ beforeAll(async () => {
   await request(app).post(`/api/tournaments/${tournamentId}/teams`).send({ teamId: soloTeamOneId });
   await request(app).post(`/api/tournaments/${tournamentId}/teams`).send({ teamId: soloTeamTwoId });
 
+  // Every score needs a team and a roster row (KAN-75)
+  await request(app).post(`/api/tournaments/${tournamentId}/teams/${soloTeamOneId}/players`).send({ playerId: playerOneId, role: 'captain' });
+  await request(app).post(`/api/tournaments/${tournamentId}/teams/${soloTeamTwoId}/players`).send({ playerId: playerTwoId, role: 'captain' });
+
   // Create session 1 for open tournament
   await request(app).post(`/api/tournaments/${tournamentId}/sessions`)
     .send({ sessionNumber: 1, sessionName: 'Week 1', sessionDate: '2026-04-07' });

@@ -38,8 +38,15 @@ const createTeam = async (req, res, next) => {
 
 const getTeams = async (req, res, next) => {
   try {
-    const result = await query('SELECT * FROM teams ORDER BY name');
-    res.json((result.rows));
+    // Solo teams (individual entrants, KAN-75) are hidden unless asked for
+    const type = req.query.type ?? 'standard';
+    if (!['standard', 'solo', 'all'].includes(type)) {
+      throw new ValidationError('type must be one of standard, solo, all');
+    }
+    const result = type === 'all'
+      ? await query('SELECT * FROM teams ORDER BY name')
+      : await query('SELECT * FROM teams WHERE team_type = $1 ORDER BY name', [type]);
+    res.json(result.rows);
   } catch (error) {
     next(error);
   }

@@ -334,12 +334,18 @@ paths:
     get:
       tags: [Teams]
       summary: List teams
+      parameters:
+        - name: type
+          in: query
+          description: Which teams to list. Solo teams (individual entrants) are hidden by default.
+          schema: { type: string, enum: [standard, solo, all], default: standard }
       responses:
         '200':
           description: Teams ordered by name
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Team' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '500': { $ref: '#/components/responses/ServerError' }
     post:
       tags: [Teams]
@@ -633,6 +639,43 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/ServerError' }
 
+  /api/registrations/solo:
+    post:
+      tags: [Registrations]
+      summary: Enter an individual into a solo tournament
+      description: |
+        Permission: superadmin, or admin of the tournament's league.
+        Individual entrants are one-player (solo) teams. The player's solo team is created on their
+        first solo entry and reused afterwards; it's registered in the tournament with the player as
+        its only (captain) roster member. Registering the same player again is a no-op (200).
+        Follows the registration rules: the tournament must be a `draft` solo tournament
+        (`TOURNAMENT_NOT_DRAFT`, `ENTRY_TYPE_MISMATCH`), within `maxTeams` (`TOURNAMENT_FULL`), and the
+        player can't be active on another team in the league (`PLAYER_IN_OTHER_TEAM`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tournamentId, playerId]
+              properties:
+                tournamentId: { type: string, format: uuid }
+                playerId: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Entered
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SoloEntry' }
+        '200':
+          description: Already entered; nothing changed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SoloEntry' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
   /api/registrations/players:
     get:
       tags: [Registrations]
@@ -1044,8 +1087,9 @@ paths:
       summary: Submit a player's games for a session
       description: |
         Permission: `score:submit`: superadmin; admin of the tournament's league; the team's captain in that tournament (for any player on the team); or a regular player or substitute on the team, for their own `playerId` only.
-        `scores` must contain exactly `scoringConfig.gamesPerSession` values between 0 and 300.
-        `teamId` is required for `paired` tournaments. In paired tournaments the match
+        `scores` must contain exactly `config.sessions.gamesPerSession` values between 0 and 300.
+        `teamId` is required in every format, and the player must be an active member of that team in
+        the tournament (409 `PLAYER_NOT_ON_ROSTER`). In paired tournaments the match
         completes, and points are calculated, once both line-ups have submitted every game.
       requestBody:
         required: true
@@ -2818,12 +2862,22 @@ components:
         message: { type: string }
 
     # ── Scores ────────────────────────────────────────────────────────────────
+    SoloEntry:
+      type: object
+      properties:
+        tournamentId: { type: string, format: uuid }
+        playerId: { type: string, format: uuid }
+        teamId: { type: string, format: uuid, description: The player's solo team }
+        teamName: { type: string }
     ScoreSubmit:
       type: object
-      required: [playerId, scores]
+      required: [playerId, teamId, scores]
       properties:
         playerId: { type: string, format: uuid }
-        teamId: { type: string, format: uuid, description: Required for paired tournaments }
+        teamId:
+          type: string
+          format: uuid
+          description: The player's team in this tournament; individual entrants use their solo team (`POST /api/registrations/solo`)
         scores:
           type: array
           description: Exactly `gamesPerSession` values

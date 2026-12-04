@@ -3,7 +3,7 @@
 const { query, withTransaction } = require('../config/database');
 const { NotFoundError, ValidationError } = require('../utils/errors');
 const { toCamelCase } = require('../utils/helpers');
-const { registerTeam: registerTeamRule, addRosterPlayer } = require('../utils/registrationRules');
+const { registerTeam: registerTeamRule, addRosterPlayer, registerSoloEntrant } = require('../utils/registrationRules');
 
 const registerTeam = async (req, res, next) => {
   try {
@@ -161,7 +161,22 @@ const removePlayer = async (req, res, next) => {
   }
 };
 
+// POST /registrations/solo: enter an individual into a solo tournament (KAN-75)
+const registerSolo = async (req, res, next) => {
+  try {
+    const { tournamentId, playerId } = req.body;
+    if (!tournamentId || !playerId) {
+      throw new ValidationError('tournamentId and playerId are required');
+    }
+    const { team, created } = await withTransaction(client => registerSoloEntrant(client, { tournamentId, playerId }));
+    res.status(created ? 201 : 200).json({ tournamentId, playerId, teamId: team.id, teamName: team.name });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
+  registerSolo,
   registerTeam,
   getRegisteredTeams,
   unregisterTeam,

@@ -265,6 +265,18 @@ const submitScore = async (req, res, next) => {
       if (playerResult.rows.length === 0) {
         throw missingReference('Player');
       }
+      // Every score has a team and a roster row (KAN-75); individuals enter as solo teams.
+      if (!teamId) {
+        throw new ValidationError('teamId is required (individual entrants are registered as solo teams)');
+      }
+      const onRoster = await query(
+        `SELECT 1 FROM team_players
+         WHERE player_id = $1 AND team_id = $2 AND tournament_id = $3 AND is_active = true LIMIT 1`,
+        [playerId, teamId, tournamentId]
+      );
+      if (onRoster.rows.length === 0) {
+        throw new ConflictError('Player is not an active member of this team in this tournament', 'PLAYER_NOT_ON_ROSTER');
+      }
 
       const existingResult = await query(
         'SELECT id FROM scores WHERE session_id = $1 AND player_id = $2 AND match_id IS NULL LIMIT 1',
@@ -289,7 +301,7 @@ const submitScore = async (req, res, next) => {
                 game_number, score, handicap_applied)
              VALUES ($1, $2, $3, $4, NULL, $5, $6, $7)
              RETURNING *`,
-            [sessionId, tournamentId, playerId, teamId || null,
+            [sessionId, tournamentId, playerId, teamId,
              i + 1, scores[i], handicapApplied]
           );
           if (i === 0) firstRow = r.rows[0];
