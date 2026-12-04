@@ -2000,7 +2000,10 @@ components:
         description: { type: string, nullable: true }
         leagueType: { $ref: '#/components/schemas/LeagueType' }
         status: { $ref: '#/components/schemas/LeagueStatus' }
-        maxTeamsPerTournament: { type: integer, nullable: true }
+        maxTeamsPerTournament: { type: integer, nullable: true, deprecated: true, description: Use defaultConfig.registration.maxTeams }
+        defaultConfig:
+          allOf: [{ $ref: '#/components/schemas/TournamentConfig' }]
+          description: Partial config used as defaults for new tournaments in this league
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
     LeagueCreate:
@@ -2064,25 +2067,51 @@ components:
     # ── Tournaments ───────────────────────────────────────────────────────────
     ScoringConfig:
       type: object
-      description: Scoring rules as returned by the API (camelCase).
+      description: 'Deprecated: scoring rules in the pre-KAN-77 shape, generated from `config`.'
       properties:
         gamesPerSession: { type: integer, example: 3 }
-        handicap:
+        handicap: { $ref: '#/components/schemas/HandicapConfig' }
+        points: { $ref: '#/components/schemas/PointsConfig' }
+    HandicapConfig:
+      type: object
+      properties:
+        baseScore: { type: integer, example: 220 }
+        percentage: { type: integer, description: Whole percent, example: 90 }
+        floor: { type: integer, example: 0 }
+        cap: { type: integer, nullable: true }
+        caps:
+          type: object
+          description: Handicap cap per player category (e.g. oro, plata, bronce, women)
+          additionalProperties: { type: integer }
+        minGames: { type: integer, description: Games before a carried-over handicap is recalculated }
+    PointsConfig:
+      type: object
+      properties:
+        perGameWin: { type: number, example: 1 }
+        perGameTie: { type: number, example: 0.5 }
+        perSeriesWin: { type: number, example: 1 }
+        perSeriesTie: { type: number, example: 0.5 }
+        bonusCategories: { type: array, items: { type: string }, example: [attendance, uniform] }
+        perBonus: { type: number, example: 1 }
+    TournamentConfig:
+      type: object
+      description: Tournament rule settings, grouped by area (KAN-77). Leagues hold a partial one as defaults.
+      properties:
+        sessions:
           type: object
           properties:
-            baseScore: { type: integer, example: 220 }
-            percentage: { type: integer, description: Whole percent, example: 90 }
-            floor: { type: integer, example: 0 }
-            cap: { type: integer, nullable: true }
-        points:
+            total: { type: integer }
+            frequency: { type: string, example: weekly }
+            gamesPerSession: { type: integer, example: 3 }
+            lineupSize: { type: integer, description: Players per team per match, example: 3 }
+        registration:
           type: object
           properties:
-            perGameWin: { type: number, example: 1 }
-            perGameTie: { type: number, example: 0.5 }
-            perSeriesWin: { type: number, example: 1 }
-            perSeriesTie: { type: number, example: 0.5 }
-            bonusCategories: { type: array, items: { type: string }, example: [attendance, uniform] }
-            perBonus: { type: number, example: 1 }
+            maxTeams: { type: integer }
+            rosterMin: { type: integer, description: Minimum players on a team roster }
+            rosterMax: { type: integer, nullable: true, description: Maximum players on a team roster; null means no limit }
+        handicap: { $ref: '#/components/schemas/HandicapConfig' }
+        points: { $ref: '#/components/schemas/PointsConfig' }
     ScoringConfigInput:
       type: object
       description: |
@@ -2114,9 +2143,9 @@ components:
         description: { type: string, nullable: true }
         startDate: { type: string, format: date }
         endDate: { type: string, format: date }
-        maxTeams: { type: integer }
-        totalSessions: { type: integer }
-        sessionType: { type: string, example: weekly }
+        maxTeams: { type: integer, deprecated: true, description: Use config.registration.maxTeams }
+        totalSessions: { type: integer, deprecated: true, description: Use config.sessions.total }
+        sessionType: { type: string, example: weekly, deprecated: true, description: Use config.sessions.frequency }
         sessionsCompleted: { type: integer, description: Computed from sessions with status `completed` }
         status: { $ref: '#/components/schemas/TournamentStatus' }
         leagueId: { type: string, format: uuid }
@@ -2124,8 +2153,9 @@ components:
         rankingMethod: { $ref: '#/components/schemas/RankingMethod' }
         season: { type: string, nullable: true }
         year: { type: integer, nullable: true }
-        lineupSize: { type: integer, description: Players per team per match, example: 3 }
-        scoringConfig: { $ref: '#/components/schemas/ScoringConfig' }
+        lineupSize: { type: integer, example: 3, deprecated: true, description: Use config.sessions.lineupSize }
+        scoringConfig: { allOf: [{ $ref: '#/components/schemas/ScoringConfig' }], deprecated: true, description: Use config }
+        config: { $ref: '#/components/schemas/TournamentConfig' }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
     TournamentCreate:

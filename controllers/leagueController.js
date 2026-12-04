@@ -14,10 +14,11 @@ const createLeague = async (req, res, next) => {
     }
 
     const result = await query(
-      `INSERT INTO leagues (name, description, league_type, max_teams_per_tournament)
+      `INSERT INTO leagues (name, description, league_type, default_config)
        VALUES ($1, $2, $3, $4)
        RETURNING *`,
-      [name, description || null, leagueType || 'standard', maxTeamsPerTournament || null]
+      [name, description || null, leagueType || 'standard',
+       JSON.stringify(maxTeamsPerTournament ? { registration: { max_teams: parseInt(maxTeamsPerTournament) } } : {})]
     );
 
     res.status(201).json(toCamelCase(result.rows[0]));
@@ -95,9 +96,13 @@ const updateLeague = async (req, res, next) => {
       updateFields.push(`status = $${paramCounter++}`);
       updateValues.push(status);
     }
+    // Stored in default_config (migration 035); null removes the default
     if (maxTeamsPerTournament !== undefined) {
-      updateFields.push(`max_teams_per_tournament = $${paramCounter++}`);
-      updateValues.push(maxTeamsPerTournament);
+      updateFields.push(maxTeamsPerTournament === null
+        ? `default_config = default_config #- '{registration,max_teams}'`
+        : `default_config = jsonb_set(default_config, '{registration}',
+             COALESCE(default_config -> 'registration', '{}'::jsonb) || jsonb_build_object('max_teams', $${paramCounter++}::int))`);
+      if (maxTeamsPerTournament !== null) updateValues.push(parseInt(maxTeamsPerTournament));
     }
 
     if (updateFields.length === 0) {

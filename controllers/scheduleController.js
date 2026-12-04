@@ -753,7 +753,9 @@ const generateMatches = async (req, res, next) => {
       // Update tournament sessions count if needed
       if (tournament.total_sessions < sessionsRequired) {
         await client.query(
-          'UPDATE tournaments SET total_sessions = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2',
+          `UPDATE tournaments SET config = jsonb_set(config, '{sessions,total}', to_jsonb($1::int)),
+                  updated_at = CURRENT_TIMESTAMP
+           WHERE id = $2`,
           [sessionsRequired, req.params.tournamentId]
         );
       }

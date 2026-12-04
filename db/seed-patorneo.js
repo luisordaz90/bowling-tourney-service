@@ -223,8 +223,8 @@ async function seed() {
 
     // ── League: Patorneo ────────────────────────────────────────────────
     const leagueRes = await client.query(
-      `INSERT INTO leagues (name, description, league_type, max_teams_per_tournament)
-       VALUES ('Patorneo', 'Liga de boliche Patorneo - Guadalajara', 'standard', 16)
+      `INSERT INTO leagues (name, description, league_type, default_config)
+       VALUES ('Patorneo', 'Liga de boliche Patorneo - Guadalajara', 'standard', '{"registration":{"max_teams":16}}')
        ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
        RETURNING id`
     );
@@ -240,16 +240,13 @@ async function seed() {
     const tourneyRes = existingTourney.rows.length > 0 ? existingTourney : await client.query(
       `INSERT INTO tournaments (
          name, league_id, season, year,
-         schedule_type, ranking_method, lineup_size,
-         scoring_config,
-         start_date, end_date, max_teams, total_sessions,
-         session_type, status
+         schedule_type, ranking_method, config,
+         start_date, end_date, status
        ) VALUES (
          '28 Edicion', $1, 'annual', 2026,
-         'paired', 'points', 3,
-         '{"games_per_session":3,"handicap":{"base_score":210,"percentage":90,"floor":0,"cap":null,"caps":{"oro":15,"plata":30,"bronce":50,"women":75},"min_games":9},"points":{"per_game_win":1,"per_game_tie":0.5,"per_series_win":1,"per_series_tie":0.5,"bonus_categories":["attendance","uniform","payment"],"per_bonus":1}}'::jsonb,
-         '2026-01-01', '2026-12-31', 16, 23,
-         'weekly', 'active'
+         'paired', 'points',
+         '{"sessions":{"total":23,"frequency":"weekly","games_per_session":3,"lineup_size":3},"registration":{"max_teams":16,"roster_min":3,"roster_max":null},"handicap":{"base_score":210,"percentage":90,"floor":0,"cap":null,"caps":{"oro":15,"plata":30,"bronce":50,"women":75},"min_games":9},"points":{"per_game_win":1,"per_game_tie":0.5,"per_series_win":1,"per_series_tie":0.5,"bonus_categories":["attendance","uniform","payment"],"per_bonus":1}}'::jsonb,
+         '2026-01-01', '2026-12-31', 'active'
        )
        RETURNING id`,
       [leagueId]

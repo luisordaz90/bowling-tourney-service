@@ -170,16 +170,13 @@ async function seed() {
     await client.query(
       `INSERT INTO tournaments (
          id, name, league_id, season, year,
-         schedule_type, ranking_method, lineup_size,
-         scoring_config,
-         start_date, end_date, max_teams, total_sessions,
-         session_type, status
+         schedule_type, ranking_method, config,
+         start_date, end_date, status
        ) VALUES (
          $1, 'Fall Classic 2026', $2, 'fall', 2026,
-         'paired', 'points', 3,
-         '{"games_per_session":3,"handicap":{"base_score":220,"percentage":80,"floor":0,"cap":null},"points":{"per_game_win":1,"per_game_tie":0.5,"per_series_win":1,"per_series_tie":0.5,"bonus_categories":[],"per_bonus":1}}'::jsonb,
-         '2026-09-01', '2026-12-15', 8, 4,
-         'weekly', 'active'
+         'paired', 'points',
+         '{"sessions":{"total":4,"frequency":"weekly","games_per_session":3,"lineup_size":3},"registration":{"max_teams":8,"roster_min":3,"roster_max":null},"handicap":{"base_score":220,"percentage":80,"floor":0,"cap":null},"points":{"per_game_win":1,"per_game_tie":0.5,"per_series_win":1,"per_series_tie":0.5,"bonus_categories":[],"per_bonus":1}}'::jsonb,
+         '2026-09-01', '2026-12-15', 'active'
        ) ON CONFLICT (id) DO NOTHING`,
       [ID.fallTournament, ID.mainLeague]
     );
