@@ -292,7 +292,17 @@ paths:
       summary: Update a tournament
       description: |
         Permission: `tournament:update`. Only the fields in `TournamentUpdate` can be changed;
-        `scoringConfig`, `scheduleType`, `rankingMethod`, and `leagueId` are fixed at creation.
+        `scheduleType`, `rankingMethod`, and `leagueId` are fixed at creation. Settings in
+        `config` can change only while the tournament is `draft` (409 `TOURNAMENT_NOT_DRAFT`).
+
+        **Status transitions:** `draft → active → completed`, and `draft | active → cancelled`.
+        Completed and cancelled tournaments are final; any other change → 409
+        `INVALID_STATUS_TRANSITION` (`details: { from, to, allowed }`). Sending the current
+        status is a no-op.
+
+        **Activating** requires at least 2 registered (non-withdrawn) teams for `paired`
+        tournaments (1 for `open`), at least one session, and no other active tournament in
+        the league; otherwise 409 `TOURNAMENT_NOT_READY` with every reason in `details.reasons`.
       requestBody:
         required: true
         content:

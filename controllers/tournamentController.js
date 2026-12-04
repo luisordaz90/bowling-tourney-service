@@ -111,6 +111,46 @@ const getTournamentById = async (req, res, next) => {
   }
 };
 
+// Allowed status changes (KAN-48). Completed and cancelled tournaments are final.
+const TRANSITIONS = {
+  draft: ['active', 'cancelled'],
+  active: ['completed', 'cancelled'],
+  completed: [],
+  cancelled: [],
+};
+
+// Reasons a draft can't be activated yet; empty when it can.
+async function activationProblems(tournament) {
+  const [teams, sessions, otherActive] = await Promise.all([
+    query("SELECT COUNT(*) AS n FROM tournament_teams WHERE tournament_id = $1 AND status <> 'withdrawn'", [tournament.id]),
+    query('SELECT COUNT(*) AS n FROM tournament_sessions WHERE tournament_id = $1', [tournament.id]),
+    query("SELECT id FROM tournaments WHERE league_id = $1 AND status = 'active' AND id <> $2", [tournament.league_id, tournament.id]),
+  ]);
+  const minTeams = tournament.schedule_type === 'paired' ? 2 : 1;
+  const problems = [];
+  if (teams.rows[0].n < minTeams) problems.push(`needs at least ${minTeams} registered team${minTeams > 1 ? 's' : ''}`);
+  if (sessions.rows[0].n === 0) problems.push('needs at least one session (create sessions or generate the schedule)');
+  if (otherActive.rows.length > 0) problems.push('the league already has an active tournament');
+  return problems;
+}
+
+// Throws 409 unless the tournament may move from its current status to `to`.
+async function assertTransition(tournament, to) {
+  if (to === tournament.status) return;
+  if (!TRANSITIONS[tournament.status].includes(to)) {
+    throw new ConflictError(
+      `A ${tournament.status} tournament can't become ${to}`, 'INVALID_STATUS_TRANSITION',
+      { from: tournament.status, to, allowed: TRANSITIONS[tournament.status] },
+    );
+  }
+  if (to === 'active') {
+    const reasons = await activationProblems(tournament);
+    if (reasons.length > 0) {
+      throw new ConflictError(`Tournament can't be activated: ${reasons.join('; ')}`, 'TOURNAMENT_NOT_READY', { reasons });
+    }
+  }
+}
+
 const updateTournament = async (req, res, next) => {
   try {
     const { name, description, startDate, endDate, status, sessionsCompleted } = req.body;
@@ -123,6 +163,14 @@ const updateTournament = async (req, res, next) => {
     const updateFields = [];
     const updateValues = [];
     let paramCounter = 1;
+
+    const currentResult = await query('SELECT * FROM tournaments WHERE id = $1', [req.params.id]);
+    if (currentResult.rows.length === 0) throw notFound('Tournament');
+    const current = currentResult.rows[0];
+
+    if (status !== undefined) {
+      await assertTransition(current, status);
+    }
 
     if (name !== undefined) {
       updateFields.push(`name = $${paramCounter++}`);
@@ -145,11 +193,9 @@ const updateTournament = async (req, res, next) => {
     const patch = requestConfig(req.body);
     const hasConfigInput = Object.values(patch).some(area => Object.keys(area).length > 0);
     if (hasConfigInput) {
-      const current = await query('SELECT status, config FROM tournaments WHERE id = $1', [req.params.id]);
-      if (current.rows.length === 0) throw notFound('Tournament');
-      const merged = deepMerge(current.rows[0].config, patch);
-      if (JSON.stringify(merged) !== JSON.stringify(deepMerge(current.rows[0].config))) {
-        if (current.rows[0].status !== 'draft') {
+      const merged = deepMerge(current.config, patch);
+      if (JSON.stringify(merged) !== JSON.stringify(deepMerge(current.config))) {
+        if (current.status !== 'draft') {
           throw new ConflictError('Tournament settings can only be changed while the tournament is a draft', 'TOURNAMENT_NOT_DRAFT');
         }
         assertValid(merged);
@@ -168,8 +214,7 @@ const updateTournament = async (req, res, next) => {
 
     if (updateFields.length === 0 && hasConfigInput) {
       // Only unchanged settings were sent: nothing to do
-      const unchanged = await query('SELECT * FROM tournaments WHERE id = $1', [req.params.id]);
-      return res.json(toCamelCase(unchanged.rows[0]));
+      return res.json(toCamelCase(current));
     }
     if (updateFields.length === 0) {
       throw new ValidationError('No fields to update');
