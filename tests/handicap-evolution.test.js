@@ -82,6 +82,10 @@ describe('Handicap evolution — open format', () => {
       });
     tournamentId = tourneyRes.body.id;
 
+    // Every score needs a team and a roster row (KAN-75)
+    await request(app).post(`/api/tournaments/${tournamentId}/teams`).send({ teamId });
+    await request(app).post(`/api/tournaments/${tournamentId}/teams/${teamId}/players`).send({ playerId, role: 'captain' });
+
     // Create 5 sessions
     for (let i = 1; i <= 5; i++) {
       await request(app)

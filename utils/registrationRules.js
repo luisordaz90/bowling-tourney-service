@@ -135,4 +135,51 @@ async function addRosterPlayer(client, { tournamentId, teamId, playerId, role },
   }
 }
 
-module.exports = { registerTeam, addRosterPlayer };
+// Individual entrants are one-player (solo) teams (KAN-75, decision KAN-32 d). A player
+// keeps one solo team across tournaments; it's created on their first solo entry.
+// Registering the same player twice is a no-op: { created: false }.
+async function registerSoloEntrant(client, { tournamentId, playerId }, options = {}) {
+  const tournament = await lockTournament(client, tournamentId, options);
+  const playerResult = await client.query('SELECT id, name, email FROM players WHERE id = $1', [playerId]);
+  if (playerResult.rows.length === 0) throw missing(options, 'Player');
+  const player = playerResult.rows[0];
+
+  if (tournament.entry_type !== 'solo') {
+    throw new ConflictError('Individual entrants can only enter solo tournaments', 'ENTRY_TYPE_MISMATCH',
+      { entryType: tournament.entry_type, teamType: 'solo' });
+  }
+
+  const soloTeam = await client.query(
+    `SELECT t.id, t.name FROM teams t JOIN team_players tp ON tp.team_id = t.id
+     WHERE t.team_type = 'solo' AND tp.player_id = $1 LIMIT 1`,
+    [playerId]
+  );
+  let team = soloTeam.rows[0];
+
+  if (team) {
+    const entered = await client.query(
+      `SELECT 1 FROM tournament_teams tt JOIN team_players tp
+         ON tp.team_id = tt.team_id AND tp.tournament_id = tt.tournament_id
+       WHERE tt.tournament_id = $1 AND tt.team_id = $2 AND tt.status <> 'withdrawn'
+         AND tp.player_id = $3 AND tp.is_active`,
+      [tournamentId, team.id, playerId]
+    );
+    if (entered.rows.length > 0) return { team, created: false };
+  } else {
+    // Team names are unique; another team (or player) may already use this name.
+    const taken = await client.query('SELECT 1 FROM teams WHERE name = $1', [player.name]);
+    const name = taken.rows.length > 0 ? `${player.name} (${player.id.slice(0, 8)})` : player.name;
+    const created = await client.query(
+      `INSERT INTO teams (name, captain_name, captain_email, team_type)
+       VALUES ($1, $2, $3, 'solo') RETURNING id, name`,
+      [name, player.name, player.email]
+    );
+    team = created.rows[0];
+  }
+
+  await registerTeam(client, { tournamentId, teamId: team.id }, options);
+  await addRosterPlayer(client, { tournamentId, teamId: team.id, playerId, role: 'captain' }, options);
+  return { team, created: true };
+}
+
+module.exports = { registerTeam, addRosterPlayer, registerSoloEntrant };
