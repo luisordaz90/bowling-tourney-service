@@ -307,6 +307,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
     delete:
       tags: [Tournaments]
@@ -2013,7 +2014,10 @@ components:
         name: { type: string }
         description: { type: string }
         leagueType: { $ref: '#/components/schemas/LeagueType' }
-        maxTeamsPerTournament: { type: integer }
+        defaultConfig:
+          allOf: [{ $ref: '#/components/schemas/TournamentConfig' }]
+          description: "Partial tournament config used as defaults for new tournaments in this league (camelCase). Replaces the current defaults on update."
+        maxTeamsPerTournament: { type: integer, deprecated: true, description: Use defaultConfig.registration.maxTeams }
     LeagueUpdate:
       type: object
       properties:
@@ -2021,7 +2025,10 @@ components:
         description: { type: string }
         leagueType: { $ref: '#/components/schemas/LeagueType' }
         status: { $ref: '#/components/schemas/LeagueStatus' }
-        maxTeamsPerTournament: { type: integer }
+        defaultConfig:
+          allOf: [{ $ref: '#/components/schemas/TournamentConfig' }]
+          description: "Partial tournament config used as defaults for new tournaments in this league (camelCase). Replaces the current defaults on update."
+        maxTeamsPerTournament: { type: integer, nullable: true, deprecated: true, description: Use defaultConfig.registration.maxTeams }
     LeagueAdmin:
       type: object
       properties:
@@ -2160,34 +2167,37 @@ components:
         updatedAt: { type: string, format: date-time }
     TournamentCreate:
       type: object
-      required: [name, startDate, endDate, maxTeams, totalSessions, sessionType, leagueId]
+      required: [name, startDate, endDate, leagueId]
       properties:
         name: { type: string }
         description: { type: string }
         startDate: { type: string, format: date }
         endDate: { type: string, format: date }
-        maxTeams: { type: integer }
-        totalSessions: { type: integer }
-        sessionType: { type: string, example: weekly }
+        config:
+          allOf: [{ $ref: '#/components/schemas/TournamentConfig' }]
+          description: "Settings for the tournament (camelCase). Omitted settings come from the league's `defaultConfig`, then from the system defaults; `sessions.total`, `sessions.frequency` and `registration.maxTeams` must come from one of them. `registration.rosterMin` defaults to `sessions.lineupSize`. Stored fully resolved. Invalid settings → 400 `INVALID_CONFIG` with `details.errors`."
+        maxTeams: { type: integer, deprecated: true, description: Use config.registration.maxTeams }
+        totalSessions: { type: integer, deprecated: true, description: Use config.sessions.total }
+        sessionType: { type: string, example: weekly, deprecated: true, description: Use config.sessions.frequency }
         leagueId: { type: string, format: uuid }
         scheduleType: { allOf: [{ $ref: '#/components/schemas/ScheduleType' }], default: paired }
         rankingMethod: { allOf: [{ $ref: '#/components/schemas/RankingMethod' }], default: points }
         season: { type: string }
         year: { type: integer }
-        lineupSize: { type: integer, default: 3 }
-        scoringConfig: { $ref: '#/components/schemas/ScoringConfigInput' }
+        lineupSize: { type: integer, deprecated: true, description: Use config.sessions.lineupSize }
+        scoringConfig: { allOf: [{ $ref: '#/components/schemas/ScoringConfigInput' }], deprecated: true, description: Use config }
         hdcpBase:
           type: integer
           deprecated: true
-          description: Legacy; use `scoringConfig.handicap.base_score`.
+          description: Use `config.handicap.baseScore`.
         hdcpPercentage:
           type: number
           deprecated: true
-          description: Legacy fraction (0.9 = 90%); use `scoringConfig.handicap.percentage`.
+          description: Use `config.handicap.percentage`. A fraction (0.9) or a whole percent (90).
         gamesPerSession:
           type: integer
           deprecated: true
-          description: Legacy; use `scoringConfig.games_per_session`.
+          description: Use `config.sessions.gamesPerSession`.
     TournamentUpdate:
       type: object
       properties:
@@ -2195,9 +2205,15 @@ components:
         description: { type: string }
         startDate: { type: string, format: date }
         endDate: { type: string, format: date }
-        maxTeams: { type: integer }
-        totalSessions: { type: integer }
-        sessionType: { type: string }
+        config:
+          allOf: [{ $ref: '#/components/schemas/TournamentConfig' }]
+          description: >
+            Settings to change (camelCase, merged into the current config). Only while the
+            tournament is `draft` (409 `TOURNAMENT_NOT_DRAFT` otherwise); resending the current
+            values is not a change.
+        maxTeams: { type: integer, deprecated: true, description: Use config.registration.maxTeams }
+        totalSessions: { type: integer, deprecated: true, description: Use config.sessions.total }
+        sessionType: { type: string, deprecated: true, description: Use config.sessions.frequency }
         status: { $ref: '#/components/schemas/TournamentStatus' }
         sessionsCompleted:
           type: integer

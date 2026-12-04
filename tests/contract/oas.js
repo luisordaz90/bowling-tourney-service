@@ -206,6 +206,7 @@ function nonCamelKeys(spec, node, seen = new Set()) {
   }
   const found = [];
   for (const [key, value] of Object.entries(node.properties || {})) {
+    if (value.deprecated) continue; // kept for old clients; not subject to conventions
     if (!/^[a-z][a-zA-Z0-9]*$/.test(key)) found.push(key);
     found.push(...nonCamelKeys(spec, value, seen));
   }

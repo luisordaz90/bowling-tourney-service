@@ -1,13 +1,25 @@
 // controllers/leagueController.js
 const { query, withTransaction } = require('../config/database');
 const { ConflictError, ValidationError, missingReference, notFound } = require('../utils/errors');
+const { fromApi, deepMerge, assertValid } = require('../config/tournamentConfig');
 const { toCamelCase } = require('../utils/helpers');
 
 // League Management
 
+// A league's default config: `defaultConfig` (camelCase, partial), plus the deprecated
+// maxTeamsPerTournament when given. Validated as a partial tournament config.
+function leagueDefaults(defaultConfig, maxTeamsPerTournament) {
+  let defaults = defaultConfig === undefined || defaultConfig === null ? {} : fromApi(defaultConfig);
+  if (maxTeamsPerTournament !== undefined && maxTeamsPerTournament !== null && maxTeamsPerTournament !== '') {
+    defaults = deepMerge(defaults, { registration: { max_teams: parseInt(maxTeamsPerTournament, 10) } });
+  }
+  assertValid(defaults, { partial: true });
+  return defaults;
+}
+
 const createLeague = async (req, res, next) => {
   try {
-    const { name, description, leagueType, maxTeamsPerTournament } = req.body;
+    const { name, description, leagueType, maxTeamsPerTournament, defaultConfig } = req.body;
     
     if (!name) {
       throw new ValidationError('League name is required');
@@ -17,8 +29,7 @@ const createLeague = async (req, res, next) => {
       `INSERT INTO leagues (name, description, league_type, default_config)
        VALUES ($1, $2, $3, $4)
        RETURNING *`,
-      [name, description || null, leagueType || 'standard',
-       JSON.stringify(maxTeamsPerTournament ? { registration: { max_teams: parseInt(maxTeamsPerTournament) } } : {})]
+      [name, description || null, leagueType || 'standard', JSON.stringify(leagueDefaults(defaultConfig, maxTeamsPerTournament))]
     );
 
     res.status(201).json(toCamelCase(result.rows[0]));
@@ -74,7 +85,7 @@ const getLeagueById = async (req, res, next) => {
 
 const updateLeague = async (req, res, next) => {
   try {
-    const { name, description, leagueType, status, maxTeamsPerTournament } = req.body;
+    const { name, description, leagueType, status, maxTeamsPerTournament, defaultConfig } = req.body;
 
     const updateFields = [];
     const updateValues = [];
@@ -96,8 +107,14 @@ const updateLeague = async (req, res, next) => {
       updateFields.push(`status = $${paramCounter++}`);
       updateValues.push(status);
     }
-    // Stored in default_config (migration 035); null removes the default
-    if (maxTeamsPerTournament !== undefined) {
+    // defaultConfig replaces the league's defaults (a partial tournament config)
+    if (defaultConfig !== undefined) {
+      updateFields.push(`default_config = $${paramCounter++}`);
+      updateValues.push(JSON.stringify(leagueDefaults(defaultConfig)));
+    }
+
+    // Deprecated: stored in default_config (migration 035); null removes the default
+    if (maxTeamsPerTournament !== undefined && defaultConfig === undefined) {
       updateFields.push(maxTeamsPerTournament === null
         ? `default_config = default_config #- '{registration,max_teams}'`
         : `default_config = jsonb_set(default_config, '{registration}',

@@ -25,9 +25,7 @@ const KNOWN_VIOLATIONS = {
   // 4. DELETE returns 204: KAN-80
   delete204: [],
   // 5. camelCase request keys: KAN-77
-  camelCase: [
-    'POST /api/tournaments',
-  ],
+  camelCase: [],
   // 7. Collections use { items, pagination }: KAN-26
   collections: [
     'GET /api/leagues',
