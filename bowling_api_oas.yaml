@@ -1990,6 +1990,13 @@ components:
     LeagueStatus: { type: string, enum: [active, inactive, archived] }
     LeagueType: { type: string, enum: [standard, youth, senior] }
     TournamentStatus: { type: string, enum: [draft, active, completed, cancelled] }
+    EntryType:
+      type: string
+      enum: [team, solo]
+      description: >
+        team = registered teams compete; solo = individual entrants, each registered as a
+        one-player (solo) team. Solo tournaments have lineup, roster minimum and roster
+        maximum of 1. No mixing (KAN-32 i).
     ScheduleType:
       type: string
       enum: [paired, open]
@@ -2168,6 +2175,7 @@ components:
         leagueId: { type: string, format: uuid }
         scheduleType: { $ref: '#/components/schemas/ScheduleType' }
         rankingMethod: { $ref: '#/components/schemas/RankingMethod' }
+        entryType: { $ref: '#/components/schemas/EntryType' }
         season: { type: string, nullable: true }
         year: { type: integer, nullable: true }
         lineupSize: { type: integer, example: 3, deprecated: true, description: Use config.sessions.lineupSize }
@@ -2192,6 +2200,10 @@ components:
         leagueId: { type: string, format: uuid }
         scheduleType: { allOf: [{ $ref: '#/components/schemas/ScheduleType' }], default: paired }
         rankingMethod: { allOf: [{ $ref: '#/components/schemas/RankingMethod' }], default: points }
+        entryType:
+          allOf: [{ $ref: '#/components/schemas/EntryType' }]
+          default: team
+          description: For solo, `config.sessions.lineupSize`, `registration.rosterMin` and `rosterMax` default to 1 and must be 1.
         season: { type: string }
         year: { type: integer }
         lineupSize: { type: integer, deprecated: true, description: Use config.sessions.lineupSize }
@@ -2225,6 +2237,12 @@ components:
         totalSessions: { type: integer, deprecated: true, description: Use config.sessions.total }
         sessionType: { type: string, deprecated: true, description: Use config.sessions.frequency }
         status: { $ref: '#/components/schemas/TournamentStatus' }
+        entryType:
+          allOf: [{ $ref: '#/components/schemas/EntryType' }]
+          description: >
+            Only while the tournament is `draft` (409 `TOURNAMENT_NOT_DRAFT`) and before any team is
+            registered (409 `TOURNAMENT_HAS_REGISTRATIONS`). Switching to solo sets lineup and roster
+            limits to 1.
         sessionsCompleted:
           type: integer
           description: Stored, but responses always return the computed value instead.
