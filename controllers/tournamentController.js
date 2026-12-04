@@ -1,60 +1,58 @@
 // controllers/tournamentController.js
 // Tournament CRUD operations only.
 const { query, withTransaction } = require('../config/database');
-const { ValidationError, missingReference, notFound } = require('../utils/errors');
+const { ConflictError, ValidationError, missingReference, notFound } = require('../utils/errors');
+const { fromApi, deepMerge, resolve, assertValid } = require('../config/tournamentConfig');
 const { toDateOnly } = require('../utils/dates');
 const { toCamelCase } = require('../utils/helpers');
 
+// Settings sent the pre-KAN-77 way: top-level fields and a snake_case scoringConfig.
+// Still accepted (deprecated); mapped into the config shape.
+function legacyConfig(body) {
+  const { maxTeams, totalSessions, sessionType, lineupSize, gamesPerSession, hdcpBase, hdcpPercentage, scoringConfig } = body;
+  const legacy = scoringConfig || {};
+  const toInt = v => (v === undefined || v === null || v === '' ? undefined : parseInt(v, 10));
+  const prune = obj => Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined));
+  return {
+    sessions: prune({
+      total: toInt(totalSessions),
+      frequency: sessionType,
+      games_per_session: toInt(legacy.games_per_session ?? gamesPerSession),
+      lineup_size: toInt(lineupSize),
+    }),
+    registration: prune({ max_teams: toInt(maxTeams) }),
+    handicap: prune({
+      ...(legacy.handicap || {}),
+      base_score: legacy.handicap?.base_score ?? toInt(hdcpBase),
+      // The old hdcpPercentage was a fraction (0.9); whole percents (90) were stored
+      // ×100 by mistake. Accept both.
+      percentage: legacy.handicap?.percentage ?? (hdcpPercentage != null
+        ? (parseFloat(hdcpPercentage) <= 1 ? Math.round(parseFloat(hdcpPercentage) * 100) : parseFloat(hdcpPercentage))
+        : undefined),
+    }),
+    points: legacy.points || {},
+  };
+}
+
+// The request's config: deprecated fields first, then `config` (camelCase) on top.
+const requestConfig = body => deepMerge(legacyConfig(body), fromApi(body.config));
+
 const createTournament = async (req, res, next) => {
   try {
-    const { name, description, startDate, endDate, maxTeams, totalSessions, sessionType, leagueId,
-            scheduleType, rankingMethod, scoringConfig, season, year, lineupSize,
-            // Legacy fields — mapped into scoringConfig for backwards compatibility
-            hdcpBase, hdcpPercentage, gamesPerSession } = req.body;
+    const { name, description, startDate, endDate, leagueId, scheduleType, rankingMethod, season, year } = req.body;
 
-    if (!name || !startDate || !endDate || !maxTeams || !totalSessions || !sessionType || !leagueId) {
-      throw new ValidationError('Name, start date, end date, max teams, total sessions, session type, and league ID are required');
+    if (!name || !startDate || !endDate || !leagueId) {
+      throw new ValidationError('Name, start date, end date and league ID are required');
     }
 
-    // Validate league exists
-    const leagueResult = await query('SELECT id FROM leagues WHERE id = $1', [leagueId]);
+    const leagueResult = await query('SELECT default_config FROM leagues WHERE id = $1', [leagueId]);
     if (leagueResult.rows.length === 0) {
       throw missingReference('League');
     }
 
-    // Build scoring_config: prefer explicit scoringConfig, fall back to legacy fields, then defaults
-    const config = scoringConfig || {};
-    const finalConfig = {
-      games_per_session: config.games_per_session || (gamesPerSession != null ? parseInt(gamesPerSession) : 3),
-      handicap: {
-        base_score: config.handicap?.base_score || (hdcpBase != null ? parseInt(hdcpBase) : 220),
-        percentage: config.handicap?.percentage || (hdcpPercentage != null ? Math.round(parseFloat(hdcpPercentage) * 100) : 90),
-        floor: config.handicap?.floor ?? 0,
-        cap: config.handicap?.cap ?? null,
-      },
-      points: {
-        per_game_win: config.points?.per_game_win ?? 1,
-        per_game_tie: config.points?.per_game_tie ?? 0.5,
-        per_series_win: config.points?.per_series_win ?? 1,
-        per_series_tie: config.points?.per_series_tie ?? 0.5,
-        bonus_categories: config.points?.bonus_categories ?? [],
-        per_bonus: config.points?.per_bonus ?? 1,
-      },
-    };
-
-    // Stored config (migration 035): every adjustable setting, grouped by area
-    const lineup = lineupSize != null ? parseInt(lineupSize) : 3;
-    const tournamentConfig = {
-      sessions: {
-        total: parseInt(totalSessions),
-        frequency: sessionType,
-        games_per_session: finalConfig.games_per_session,
-        lineup_size: lineup,
-      },
-      registration: { max_teams: parseInt(maxTeams), roster_min: lineup, roster_max: null },
-      handicap: finalConfig.handicap,
-      points: finalConfig.points,
-    };
+    // System defaults ← league defaults ← request; stored fully resolved, so later
+    // changes to the league's defaults never alter this tournament.
+    const config = resolve(leagueResult.rows[0].default_config, requestConfig(req.body));
 
     const result = await query(
       `INSERT INTO tournaments (name, description, start_date, end_date, league_id,
@@ -63,7 +61,7 @@ const createTournament = async (req, res, next) => {
        RETURNING *`,
       [name, description, toDateOnly(startDate, 'startDate'), toDateOnly(endDate, 'endDate'), leagueId,
        scheduleType || 'paired', rankingMethod || 'points',
-       JSON.stringify(tournamentConfig),
+       JSON.stringify(config),
        season || null, year != null ? parseInt(year) : null]
     );
 
@@ -115,7 +113,7 @@ const getTournamentById = async (req, res, next) => {
 
 const updateTournament = async (req, res, next) => {
   try {
-    const { name, description, startDate, endDate, maxTeams, totalSessions, sessionType, status, sessionsCompleted } = req.body;
+    const { name, description, startDate, endDate, status, sessionsCompleted } = req.body;
 
     // Validate status if provided
     if (status && !['draft', 'active', 'completed', 'cancelled'].includes(status)) {
@@ -142,18 +140,22 @@ const updateTournament = async (req, res, next) => {
       updateFields.push(`end_date = $${paramCounter++}`);
       updateValues.push(toDateOnly(endDate, 'endDate'));
     }
-    // These settings live in config (migration 035)
-    const configPatch = [];
-    if (maxTeams !== undefined) configPatch.push(['{registration,max_teams}', parseInt(maxTeams)]);
-    if (totalSessions !== undefined) configPatch.push(['{sessions,total}', parseInt(totalSessions)]);
-    if (sessionType !== undefined) configPatch.push(['{sessions,frequency}', sessionType]);
-    if (configPatch.length > 0) {
-      let expr = 'config';
-      for (const [path, value] of configPatch) {
-        expr = `jsonb_set(${expr}, '${path}', $${paramCounter++}::jsonb)`;
-        updateValues.push(JSON.stringify(value));
+    // Settings live in config. They can only change while the tournament is a draft;
+    // resending the current values (as edit forms do) is not a change.
+    const patch = requestConfig(req.body);
+    const hasConfigInput = Object.values(patch).some(area => Object.keys(area).length > 0);
+    if (hasConfigInput) {
+      const current = await query('SELECT status, config FROM tournaments WHERE id = $1', [req.params.id]);
+      if (current.rows.length === 0) throw notFound('Tournament');
+      const merged = deepMerge(current.rows[0].config, patch);
+      if (JSON.stringify(merged) !== JSON.stringify(deepMerge(current.rows[0].config))) {
+        if (current.rows[0].status !== 'draft') {
+          throw new ConflictError('Tournament settings can only be changed while the tournament is a draft', 'TOURNAMENT_NOT_DRAFT');
+        }
+        assertValid(merged);
+        updateFields.push(`config = $${paramCounter++}`);
+        updateValues.push(JSON.stringify(merged));
       }
-      updateFields.push(`config = ${expr}`);
     }
     if (status !== undefined) {
       updateFields.push(`status = $${paramCounter++}`);
@@ -164,6 +166,11 @@ const updateTournament = async (req, res, next) => {
       updateValues.push(parseInt(sessionsCompleted));
     }
 
+    if (updateFields.length === 0 && hasConfigInput) {
+      // Only unchanged settings were sent: nothing to do
+      const unchanged = await query('SELECT * FROM tournaments WHERE id = $1', [req.params.id]);
+      return res.json(toCamelCase(unchanged.rows[0]));
+    }
     if (updateFields.length === 0) {
       throw new ValidationError('No fields to update');
     }
