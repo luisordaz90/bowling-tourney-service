@@ -2,7 +2,9 @@
 // Tournament CRUD operations only.
 const { query, withTransaction } = require('../config/database');
 const { ConflictError, ValidationError, missingReference, notFound } = require('../utils/errors');
-const { fromApi, deepMerge, resolve, assertValid } = require('../config/tournamentConfig');
+const { SOLO, fromApi, deepMerge, resolve, assertValid } = require('../config/tournamentConfig');
+
+const ENTRY_TYPES = ['team', 'solo'];
 const { toDateOnly } = require('../utils/dates');
 const { toCamelCase } = require('../utils/helpers');
 
@@ -40,9 +42,13 @@ const requestConfig = body => deepMerge(legacyConfig(body), fromApi(body.config)
 const createTournament = async (req, res, next) => {
   try {
     const { name, description, startDate, endDate, leagueId, scheduleType, rankingMethod, season, year } = req.body;
+    const entryType = req.body.entryType ?? 'team';
 
     if (!name || !startDate || !endDate || !leagueId) {
       throw new ValidationError('Name, start date, end date and league ID are required');
+    }
+    if (!ENTRY_TYPES.includes(entryType)) {
+      throw new ValidationError(`entryType must be one of ${ENTRY_TYPES.join(', ')}`);
     }
 
     const leagueResult = await query('SELECT default_config FROM leagues WHERE id = $1', [leagueId]);
@@ -52,15 +58,15 @@ const createTournament = async (req, res, next) => {
 
     // System defaults ← league defaults ← request; stored fully resolved, so later
     // changes to the league's defaults never alter this tournament.
-    const config = resolve(leagueResult.rows[0].default_config, requestConfig(req.body));
+    const config = resolve(leagueResult.rows[0].default_config, requestConfig(req.body), { entryType });
 
     const result = await query(
       `INSERT INTO tournaments (name, description, start_date, end_date, league_id,
-                               schedule_type, ranking_method, config, season, year)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                               schedule_type, ranking_method, entry_type, config, season, year)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        RETURNING *`,
       [name, description, toDateOnly(startDate, 'startDate'), toDateOnly(endDate, 'endDate'), leagueId,
-       scheduleType || 'paired', rankingMethod || 'points',
+       scheduleType || 'paired', rankingMethod || 'points', entryType,
        JSON.stringify(config),
        season || null, year != null ? parseInt(year) : null]
     );
@@ -153,7 +159,7 @@ async function assertTransition(tournament, to) {
 
 const updateTournament = async (req, res, next) => {
   try {
-    const { name, description, startDate, endDate, status, sessionsCompleted } = req.body;
+    const { name, description, startDate, endDate, status, sessionsCompleted, entryType } = req.body;
 
     // Validate status if provided
     if (status && !['draft', 'active', 'completed', 'cancelled'].includes(status)) {
@@ -188,21 +194,36 @@ const updateTournament = async (req, res, next) => {
       updateFields.push(`end_date = $${paramCounter++}`);
       updateValues.push(toDateOnly(endDate, 'endDate'));
     }
-    // Settings live in config. They can only change while the tournament is a draft;
+    // Settings and entry type can only change while the tournament is a draft;
     // resending the current values (as edit forms do) is not a change.
+    if (entryType !== undefined && !ENTRY_TYPES.includes(entryType)) {
+      throw new ValidationError(`entryType must be one of ${ENTRY_TYPES.join(', ')}`);
+    }
+    const entryTypeChanges = entryType !== undefined && entryType !== current.entry_type;
+    const effectiveEntryType = entryTypeChanges ? entryType : current.entry_type;
     const patch = requestConfig(req.body);
     const hasConfigInput = Object.values(patch).some(area => Object.keys(area).length > 0);
-    if (hasConfigInput) {
-      const merged = deepMerge(current.config, patch);
-      if (JSON.stringify(merged) !== JSON.stringify(deepMerge(current.config))) {
-        if (current.status !== 'draft') {
-          throw new ConflictError('Tournament settings can only be changed while the tournament is a draft', 'TOURNAMENT_NOT_DRAFT');
-        }
-        assertValid(merged);
-        updateFields.push(`config = $${paramCounter++}`);
-        updateValues.push(JSON.stringify(merged));
-      }
+    // Switching to solo sets lineup, roster minimum and maximum to 1, their only valid value.
+    const merged = deepMerge(current.config, patch, entryTypeChanges && entryType === 'solo' ? SOLO : {});
+    const configChanges = JSON.stringify(merged) !== JSON.stringify(deepMerge(current.config));
+
+    if ((entryTypeChanges || configChanges) && current.status !== 'draft') {
+      throw new ConflictError('Tournament settings can only be changed while the tournament is a draft', 'TOURNAMENT_NOT_DRAFT');
     }
+    if (entryTypeChanges) {
+      const registered = await query('SELECT COUNT(*) AS n FROM tournament_teams WHERE tournament_id = $1', [current.id]);
+      if (registered.rows[0].n > 0) {
+        throw new ConflictError('The entry type can only change before any team is registered', 'TOURNAMENT_HAS_REGISTRATIONS');
+      }
+      updateFields.push(`entry_type = $${paramCounter++}`);
+      updateValues.push(entryType);
+    }
+    if (configChanges) {
+      assertValid(merged, { entryType: effectiveEntryType });
+      updateFields.push(`config = $${paramCounter++}`);
+      updateValues.push(JSON.stringify(merged));
+    }
+
     if (status !== undefined) {
       updateFields.push(`status = $${paramCounter++}`);
       updateValues.push(status);
@@ -212,7 +233,7 @@ const updateTournament = async (req, res, next) => {
       updateValues.push(parseInt(sessionsCompleted));
     }
 
-    if (updateFields.length === 0 && hasConfigInput) {
+    if (updateFields.length === 0 && (hasConfigInput || entryType !== undefined)) {
       // Only unchanged settings were sent: nothing to do
       return res.json(toCamelCase(current));
     }

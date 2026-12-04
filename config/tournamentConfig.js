@@ -53,6 +53,9 @@ const SYSTEM_DEFAULTS = {
   },
 };
 
+// Solo tournaments (entry_type = 'solo') field one player per entry.
+const SOLO = { sessions: { lineup_size: 1 }, registration: { roster_min: 1, roster_max: 1 } };
+
 // Settings with no default: they must come from the league or the request.
 const REQUIRED = [['sessions', 'total'], ['sessions', 'frequency'], ['registration', 'max_teams']];
 
@@ -111,7 +114,8 @@ function checkValue(rule, value, where, errors) {
 
 // Messages for everything wrong with a config. `partial` skips required settings
 // (league defaults); cross-field rules apply whenever both sides are present.
-function problems(config, { partial = false } = {}) {
+// `entryType` adds the solo rule.
+function problems(config, { partial = false, entryType } = {}) {
   const errors = [];
   if (!isObject(config)) return ['config must be an object'];
 
@@ -139,6 +143,9 @@ function problems(config, { partial = false } = {}) {
   if (Number.isInteger(min) && Number.isInteger(max) && min > max) {
     errors.push('config.registration.roster_max must be at least config.registration.roster_min');
   }
+  if (entryType === 'solo' && (lineup !== 1 || min !== 1 || max !== 1)) {
+    errors.push('solo tournaments need config.sessions.lineup_size, config.registration.roster_min and config.registration.roster_max set to 1');
+  }
   return errors;
 }
 
@@ -151,13 +158,14 @@ function assertValid(config, options) {
   }
 }
 
-// Full config for a new tournament: system defaults ← league defaults ← request.
-function resolve(leagueDefaults, requestConfig) {
-  const config = deepMerge(SYSTEM_DEFAULTS, leagueDefaults, requestConfig);
+// Full config for a new tournament: system defaults ← league defaults ← (solo
+// settings) ← request.
+function resolve(leagueDefaults, requestConfig, { entryType = 'team' } = {}) {
+  const config = deepMerge(SYSTEM_DEFAULTS, leagueDefaults, entryType === 'solo' ? SOLO : {}, requestConfig);
   config.registration = config.registration || {};
   if (config.registration.roster_min === undefined) config.registration.roster_min = config.sessions?.lineup_size;
-  assertValid(config);
+  assertValid(config, { entryType });
   return config;
 }
 
-module.exports = { SYSTEM_DEFAULTS, fromApi, deepMerge, problems, assertValid, resolve };
+module.exports = { SYSTEM_DEFAULTS, SOLO, fromApi, deepMerge, problems, assertValid, resolve };
