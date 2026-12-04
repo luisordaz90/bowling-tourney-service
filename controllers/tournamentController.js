@@ -42,17 +42,29 @@ const createTournament = async (req, res, next) => {
       },
     };
 
+    // Stored config (migration 035): every adjustable setting, grouped by area
+    const lineup = lineupSize != null ? parseInt(lineupSize) : 3;
+    const tournamentConfig = {
+      sessions: {
+        total: parseInt(totalSessions),
+        frequency: sessionType,
+        games_per_session: finalConfig.games_per_session,
+        lineup_size: lineup,
+      },
+      registration: { max_teams: parseInt(maxTeams), roster_min: lineup, roster_max: null },
+      handicap: finalConfig.handicap,
+      points: finalConfig.points,
+    };
+
     const result = await query(
-      `INSERT INTO tournaments (name, description, start_date, end_date, max_teams, total_sessions, session_type,
-                               league_id, schedule_type, ranking_method, scoring_config, season, year, lineup_size)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+      `INSERT INTO tournaments (name, description, start_date, end_date, league_id,
+                               schedule_type, ranking_method, config, season, year)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        RETURNING *`,
-      [name, description, toDateOnly(startDate, 'startDate'), toDateOnly(endDate, 'endDate'), parseInt(maxTeams), parseInt(totalSessions), sessionType,
-       leagueId,
+      [name, description, toDateOnly(startDate, 'startDate'), toDateOnly(endDate, 'endDate'), leagueId,
        scheduleType || 'paired', rankingMethod || 'points',
-       JSON.stringify(finalConfig),
-       season || null, year != null ? parseInt(year) : null,
-       lineupSize != null ? parseInt(lineupSize) : 3]
+       JSON.stringify(tournamentConfig),
+       season || null, year != null ? parseInt(year) : null]
     );
 
     res.status(201).json(toCamelCase(result.rows[0]));
@@ -130,17 +142,18 @@ const updateTournament = async (req, res, next) => {
       updateFields.push(`end_date = $${paramCounter++}`);
       updateValues.push(toDateOnly(endDate, 'endDate'));
     }
-    if (maxTeams !== undefined) {
-      updateFields.push(`max_teams = $${paramCounter++}`);
-      updateValues.push(parseInt(maxTeams));
-    }
-    if (totalSessions !== undefined) {
-      updateFields.push(`total_sessions = $${paramCounter++}`);
-      updateValues.push(parseInt(totalSessions));
-    }
-    if (sessionType !== undefined) {
-      updateFields.push(`session_type = $${paramCounter++}`);
-      updateValues.push(sessionType);
+    // These settings live in config (migration 035)
+    const configPatch = [];
+    if (maxTeams !== undefined) configPatch.push(['{registration,max_teams}', parseInt(maxTeams)]);
+    if (totalSessions !== undefined) configPatch.push(['{sessions,total}', parseInt(totalSessions)]);
+    if (sessionType !== undefined) configPatch.push(['{sessions,frequency}', sessionType]);
+    if (configPatch.length > 0) {
+      let expr = 'config';
+      for (const [path, value] of configPatch) {
+        expr = `jsonb_set(${expr}, '${path}', $${paramCounter++}::jsonb)`;
+        updateValues.push(JSON.stringify(value));
+      }
+      updateFields.push(`config = ${expr}`);
     }
     if (status !== undefined) {
       updateFields.push(`status = $${paramCounter++}`);

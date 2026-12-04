@@ -45,15 +45,12 @@ async function main() {
   // ── 1. Create tournament ────────────────────────────────────────────────────
   const tRes = await sql(
     `INSERT INTO tournaments
-       (name, start_date, end_date, max_teams, total_sessions, session_type,
-        schedule_type, ranking_method,
-        scoring_config)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+       (name, start_date, end_date, schedule_type, ranking_method, config)
+     VALUES ($1,$2,$3,$4,$5,$6)
      RETURNING *`,
     ['Solo Open Classic 2026',
-     '2026-03-01', '2026-06-30',
-     1, 10, 'weekly', 'open', 'pins',
-     JSON.stringify({games_per_session:3,handicap:{base_score:220,percentage:90,floor:0,cap:null},points:{per_game_win:1,per_game_tie:0.5,per_series_win:1,per_series_tie:0.5,bonus_categories:[],per_bonus:1}})]
+     '2026-03-01', '2026-06-30', 'open', 'pins',
+     JSON.stringify({sessions:{total:10,frequency:'weekly',games_per_session:3,lineup_size:1},registration:{max_teams:1,roster_min:1,roster_max:null},handicap:{base_score:220,percentage:90,floor:0,cap:null},points:{per_game_win:1,per_game_tie:0.5,per_series_win:1,per_series_tie:0.5,bonus_categories:[],per_bonus:1}})]
   );
   const tournament = tRes.rows[0];
   const tId = tournament.id;
