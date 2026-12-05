@@ -1,7 +1,7 @@
 // controllers/registrationsController.js
 // Flat registration endpoints — IDs come from body/query instead of nested URL params.
 const { query, withTransaction } = require('../config/database');
-const { NotFoundError, ValidationError } = require('../utils/errors');
+const { NotFoundError, ValidationError, missingReference } = require('../utils/errors');
 const { toCamelCase } = require('../utils/helpers');
 const { registerTeam: registerTeamRule, addRosterPlayer, registerSoloEntrant, rosterReadiness } = require('../utils/registrationRules');
 
@@ -179,8 +179,92 @@ const registerSolo = async (req, res, next) => {
   }
 };
 
+// Per-edition player registration (KAN-56): tier (category) and handicap origin, kept in
+// tournament_players, one row per player per tournament, independent of their team.
+const CATEGORIES = ['oro', 'plata', 'bronce', 'women'];
+const HANDICAP_ORIGINS = ['new', 'carried_over'];
+
+const toTournamentPlayer = (row, withDetails) => ({
+  id: row.id,
+  tournamentId: row.tournament_id,
+  playerId: row.player_id,
+  category: row.category,
+  handicapOrigin: row.handicap_origin,
+  startingHandicap: row.starting_handicap,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+  ...(withDetails && { playerDetails: { id: row.player_id, name: row.name, email: row.email } }),
+});
+
+// GET /registrations/tournament-players?tournamentId=[&playerId=]
+const getTournamentPlayers = async (req, res, next) => {
+  try {
+    const { tournamentId, playerId } = req.query;
+    if (!tournamentId) throw new ValidationError('tournamentId query param is required');
+    const result = await query(
+      `SELECT tpl.*, p.name, p.email
+       FROM tournament_players tpl
+       JOIN players p ON p.id = tpl.player_id
+       WHERE tpl.tournament_id = $1 ${playerId ? 'AND tpl.player_id = $2' : ''}
+       ORDER BY p.name`,
+      playerId ? [tournamentId, playerId] : [tournamentId]
+    );
+    res.json(result.rows.map(row => toTournamentPlayer(row, true)));
+  } catch (error) {
+    next(error);
+  }
+};
+
+// PUT /registrations/tournament-players: set a player's tier and handicap origin for an
+// edition. Replaces the editable fields; omitted ones reset to null.
+const setTournamentPlayer = async (req, res, next) => {
+  try {
+    const { tournamentId, playerId, category = null, handicapOrigin = null, startingHandicap = null } = req.body;
+    if (!tournamentId || !playerId) throw new ValidationError('tournamentId and playerId are required');
+    if (category !== null && !CATEGORIES.includes(category)) {
+      throw new ValidationError(`category must be one of ${CATEGORIES.join(', ')} or null`);
+    }
+    if (handicapOrigin !== null && !HANDICAP_ORIGINS.includes(handicapOrigin)) {
+      throw new ValidationError(`handicapOrigin must be one of ${HANDICAP_ORIGINS.join(', ')} or null`);
+    }
+    if (startingHandicap !== null) {
+      if (!Number.isInteger(startingHandicap) || startingHandicap < 0) {
+        throw new ValidationError('startingHandicap must be a non-negative integer');
+      }
+      if (handicapOrigin !== 'carried_over') {
+        throw new ValidationError('startingHandicap is only allowed when handicapOrigin is carried_over');
+      }
+    }
+    const row = await withTransaction(async (client) => {
+      if ((await client.query('SELECT id FROM tournaments WHERE id = $1', [tournamentId])).rows.length === 0) {
+        throw missingReference('Tournament');
+      }
+      if ((await client.query('SELECT id FROM players WHERE id = $1', [playerId])).rows.length === 0) {
+        throw missingReference('Player');
+      }
+      const result = await client.query(
+        `INSERT INTO tournament_players (tournament_id, player_id, category, handicap_origin, starting_handicap)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (tournament_id, player_id) DO UPDATE SET
+           category          = EXCLUDED.category,
+           handicap_origin   = EXCLUDED.handicap_origin,
+           starting_handicap = EXCLUDED.starting_handicap,
+           updated_at        = CURRENT_TIMESTAMP
+         RETURNING *`,
+        [tournamentId, playerId, category, handicapOrigin, startingHandicap]
+      );
+      return result.rows[0];
+    });
+    res.json(toTournamentPlayer(row, false));
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   registerSolo,
+  getTournamentPlayers,
+  setTournamentPlayer,
   registerTeam,
   getRegisteredTeams,
   unregisterTeam,

@@ -12,12 +12,13 @@
 -- who changes teams mid-edition keeps a single tier/handicap record.
 --
 --   category           oro | plata | bronce | women — selects the handicap cap
---                      from scoring_config.handicap.caps (NULL = not yet assigned)
+--                      from config.handicap.caps (NULL = not yet assigned)
 --   handicap_origin    new          — first series is handicapped retroactively
 --                                     from that same series, then recalculated
 --                                     after every session
 --                      carried_over — starting_handicap is kept until the player
---                                     completes min_games, then recalculated
+--                                     completes config.handicap.min_games, then
+--                                     recalculated
 --                      (NULL = not yet known)
 --   starting_handicap  handicap carried from the previous edition (carried_over only)
 
