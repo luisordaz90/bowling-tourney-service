@@ -301,8 +301,10 @@ paths:
         status is a no-op.
 
         **Activating** requires at least 2 registered (non-withdrawn) teams for `paired`
-        tournaments (1 for `open`), at least one session, and no other active tournament in
-        the league; otherwise 409 `TOURNAMENT_NOT_READY` with every reason in `details.reasons`.
+        tournaments (1 for `open`), at least one session, no other active tournament in the
+        league, and every registered team's roster ready (at least `config.registration.rosterMin`
+        active players and a captain); otherwise 409 `TOURNAMENT_NOT_READY` with every reason in
+        `details.reasons`.
       requestBody:
         required: true
         content:
@@ -2531,6 +2533,16 @@ components:
         - $ref: '#/components/schemas/TournamentTeam'
         - type: object
           properties:
+            rosterReady:
+              type: boolean
+              nullable: true
+              description: >
+                At least `config.registration.rosterMin` active players and an active captain
+                (null for withdrawn teams). Activation requires every registered team to be ready.
+            rosterReasons:
+              type: array
+              items: { type: string }
+              description: Why the roster isn't ready, e.g. "needs at least 3 active players (has 2)", "has no captain"
             teamDetails:
               type: object
               properties:

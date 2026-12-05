@@ -3,7 +3,7 @@
 const { query, withTransaction } = require('../config/database');
 const { NotFoundError, ValidationError } = require('../utils/errors');
 const { toCamelCase } = require('../utils/helpers');
-const { registerTeam: registerTeamRule, addRosterPlayer, registerSoloEntrant } = require('../utils/registrationRules');
+const { registerTeam: registerTeamRule, addRosterPlayer, registerSoloEntrant, rosterReadiness } = require('../utils/registrationRules');
 
 const registerTeam = async (req, res, next) => {
   try {
@@ -35,6 +35,7 @@ const getRegisteredTeams = async (req, res, next) => {
       [tournamentId]
     );
 
+    const readiness = await rosterReadiness({ query }, tournamentId);
     const teams = result.rows.map(row => ({
       id: row.id,
       tournamentId: row.tournament_id,
@@ -45,6 +46,9 @@ const getRegisteredTeams = async (req, res, next) => {
       sessionsPlayedInTournament: row.sessions_played_in_tournament,
       registrationDate: row.registration_date,
       status: row.status,
+      // Withdrawn teams have no readiness (null)
+      rosterReady: readiness.get(row.team_id)?.ready ?? null,
+      rosterReasons: readiness.get(row.team_id)?.reasons ?? [],
       teamDetails: {
         id: row.team_id,
         name: row.name,
