@@ -720,6 +720,56 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
+  /api/registrations/tournament-players:
+    get:
+      tags: [Registrations]
+      summary: List per-edition player registrations (tier and handicap origin)
+      parameters:
+        - $ref: '#/components/parameters/TournamentIdQuery'
+        - name: playerId
+          in: query
+          description: Limit to a single player.
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Registrations ordered by player name
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/TournamentPlayerWithDetails' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    put:
+      tags: [Registrations]
+      summary: Set a player's tier and handicap origin for a tournament
+      description: >
+        Permission: superadmin, or admin of the tournament's league. Sets the per-edition
+        `category` (tier, which selects the handicap cap from `config.handicap.caps`) and
+        `handicapOrigin`. Replaces the editable fields: omitted ones reset to null.
+        `startingHandicap` is only allowed with `handicapOrigin = carried_over`.
+        Upserts, so it works whether or not the player is already rostered.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tournamentId, playerId]
+              properties:
+                tournamentId: { type: string, format: uuid }
+                playerId: { type: string, format: uuid }
+                category: { $ref: '#/components/schemas/PlayerCategory' }
+                handicapOrigin: { $ref: '#/components/schemas/HandicapOrigin' }
+                startingHandicap: { type: integer, minimum: 0, nullable: true }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TournamentPlayer' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
   /api/registrations/players/{playerId}:
     parameters:
       - $ref: '#/components/parameters/PlayerIdPath'
@@ -2552,6 +2602,42 @@ components:
                 captainEmail: { type: string, nullable: true }
                 captainPhone: { type: string, nullable: true }
                 status: { $ref: '#/components/schemas/TeamStatus' }
+    PlayerCategory:
+      type: string
+      nullable: true
+      enum: [oro, plata, bronce, women]
+      description: Per-edition tier; selects the handicap cap from config.handicap.caps. Null = not yet assigned.
+    HandicapOrigin:
+      type: string
+      nullable: true
+      enum: [new, carried_over]
+      description: >
+        new = the first series is handicapped from itself, then recalculated every session;
+        carried_over = startingHandicap is kept until config.handicap.minGames, then recalculated.
+        Null = not yet known.
+    TournamentPlayer:
+      type: object
+      description: A player's per-edition registration (tier and handicap origin).
+      properties:
+        id: { type: string, format: uuid }
+        tournamentId: { type: string, format: uuid }
+        playerId: { type: string, format: uuid }
+        category: { $ref: '#/components/schemas/PlayerCategory' }
+        handicapOrigin: { $ref: '#/components/schemas/HandicapOrigin' }
+        startingHandicap: { type: integer, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    TournamentPlayerWithDetails:
+      allOf:
+        - $ref: '#/components/schemas/TournamentPlayer'
+        - type: object
+          properties:
+            playerDetails:
+              type: object
+              properties:
+                id: { type: string, format: uuid }
+                name: { type: string }
+                email: { type: string, nullable: true }
     TeamPlayer:
       type: object
       properties:

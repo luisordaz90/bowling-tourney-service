@@ -147,6 +147,10 @@ const PERMISSIONS = {
     return rosterRole(req.access, teamId, registrationTournamentId(req)) === 'captain';
   },
 
+  // Setting a player's tier/handicap origin is an admin decision (it drives the
+  // handicap caps), so captains can't; admins of the tournament's league only.
+  'registration:player:tier': adminOfRegistrationLeague,
+
   'match:create': superadminOrAdminOfLeague,
   'match:update': superadminOrAdminOfLeague,
 

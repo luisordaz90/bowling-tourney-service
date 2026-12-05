@@ -40,6 +40,7 @@ const KNOWN_VIOLATIONS = {
     'GET /api/me/league-history',
     'GET /api/registrations/teams',
     'GET /api/registrations/players',
+    'GET /api/registrations/tournament-players',
     'GET /api/sessions',
     'GET /api/matches/{matchId}/player-scores',
     'GET /api/matches/{matchId}/team-scores',

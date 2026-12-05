@@ -125,6 +125,13 @@ async function addRosterPlayer(client, { tournamentId, teamId, playerId, role },
         'INSERT INTO team_players (team_id, player_id, tournament_id, role) VALUES ($1, $2, $3, $4) RETURNING *',
         [teamId, playerId, tournamentId, role || 'regular']
       );
+    // Every rostered player has a per-edition registration row (KAN-56); its tier and
+    // handicap origin start NULL and are set by an admin. Keep any existing row as-is.
+    await client.query(
+      `INSERT INTO tournament_players (tournament_id, player_id) VALUES ($1, $2)
+       ON CONFLICT (tournament_id, player_id) DO NOTHING`,
+      [tournamentId, playerId]
+    );
     return result.rows[0];
   } catch (error) {
     // validate_player_team_assignment (migration 008): one active team per player per league
