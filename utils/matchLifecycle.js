@@ -235,7 +235,7 @@ async function tryTransitionSession(client, sessionId) {
 async function recalculateSessionHandicaps(client, sessionId) {
   // Get tournament info for this session
   const sessResult = await client.query(
-    `SELECT ts.tournament_id, t.schedule_type, t.scoring_config
+    `SELECT ts.tournament_id, t.schedule_type, t.config
      FROM tournament_sessions ts
      JOIN tournaments t ON ts.tournament_id = t.id
      WHERE ts.id = $1`,
@@ -243,26 +243,24 @@ async function recalculateSessionHandicaps(client, sessionId) {
   );
   if (sessResult.rows.length === 0) return;
 
-  const { tournament_id: tournamentId, schedule_type: scheduleType, scoring_config: config } = sessResult.rows[0];
+  const { tournament_id: tournamentId, schedule_type: scheduleType, config } = sessResult.rows[0];
   const isOpen = scheduleType === 'open';
   const matchFilter = isOpen ? 'AND match_id IS NULL' : 'AND match_id IS NOT NULL';
 
-  // Find all distinct (player_id, team_id) combos who scored in this session
+  // Every player who scored in this session, with their tier and handicap origin (KAN-56).
   const playersResult = await client.query(
-    `SELECT DISTINCT player_id, team_id
-     FROM scores
-     WHERE session_id = $1 ${matchFilter}`,
+    `SELECT DISTINCT s.player_id, s.team_id, tp.category, tp.handicap_origin, tp.starting_handicap
+     FROM scores s
+     LEFT JOIN tournament_players tp
+       ON tp.tournament_id = s.tournament_id AND tp.player_id = s.player_id
+     WHERE s.session_id = $1 ${matchFilter}`,
     [sessionId]
   );
 
   if (playersResult.rows.length === 0) return;
 
-  const hdcpBase = config?.handicap?.base_score ?? 220;
-  const hdcpPct = (config?.handicap?.percentage ?? 90) / 100;
-  const hdcpFloor = config?.handicap?.floor ?? 0;
-  const hdcpCap = config?.handicap?.cap ?? null;
-
-  for (const { player_id: playerId, team_id: teamId } of playersResult.rows) {
+  for (const { player_id: playerId, team_id: teamId,
+               category, handicap_origin: origin, starting_handicap: starting } of playersResult.rows) {
     // Aggregate all tournament scores for this player
     const agg = await client.query(
       `SELECT COUNT(DISTINCT session_id) AS sessions,
@@ -283,9 +281,12 @@ async function recalculateSessionHandicaps(client, sessionId) {
     const sessionsNum = parseInt(sessions);
     const avg = Math.round((pinsNum / gamesNum) * 100) / 100;
 
-    // Handicap: floor((base - avg) * pct), clamped to [floor, cap]
-    let hdcp = Math.max(hdcpFloor, Math.floor((hdcpBase - avg) * hdcpPct));
-    if (hdcpCap != null) hdcp = Math.min(hdcp, hdcpCap);
+    // Handicap by tier and origin, from the same SQL function the trigger uses (KAN-56).
+    const hdcpResult = await client.query(
+      'SELECT compute_player_handicap($1::jsonb, $2, $3, $4, $5, $6) AS hdcp',
+      [config, category, origin, starting, avg, gamesNum]
+    );
+    const hdcp = hdcpResult.rows[0].hdcp;
 
     // Highest game
     const hgResult = await client.query(
