@@ -131,8 +131,8 @@ const previewMatchMaking = async (req, res, next) => {
       totalTeams: registeredTeams.length,
       hasOddTeams,
       sessionsRequired,
-      sessionsAvailable: tournament.total_sessions,
-      canFitInTournament: tournament.total_sessions >= sessionsRequired,
+      sessionsAvailable: tournament.config.sessions.total,
+      canFitInTournament: tournament.config.sessions.total >= sessionsRequired,
       totalMatches,
       expectedMatches,
       matchesPerTeam: registeredTeams.length - 1,
@@ -751,7 +751,7 @@ const generateMatches = async (req, res, next) => {
       }
 
       // Update tournament sessions count if needed
-      if (tournament.total_sessions < sessionsRequired) {
+      if (tournament.config.sessions.total < sessionsRequired) {
         await client.query(
           `UPDATE tournaments SET config = jsonb_set(config, '{sessions,total}', to_jsonb($1::int)),
                   updated_at = CURRENT_TIMESTAMP

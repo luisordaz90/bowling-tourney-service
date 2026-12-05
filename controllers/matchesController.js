@@ -115,7 +115,8 @@ const calculateTeamScoreInMatch = async (req, res, next) => {
 
     const payload = await withTransaction(async (client) => {
       const matchResult = await client.query(
-        `SELECT m.*, (t.scoring_config->>'games_per_session')::int AS games_per_session, t.lineup_size
+        `SELECT m.*, (t.config #>> '{sessions,games_per_session}')::int AS games_per_session,
+                (t.config #>> '{sessions,lineup_size}')::int AS lineup_size
          FROM matches m
          JOIN tournaments t ON m.tournament_id = t.id
          WHERE m.id = $1`,

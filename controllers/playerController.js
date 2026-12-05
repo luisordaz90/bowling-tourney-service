@@ -326,7 +326,7 @@ const getPlayerStatistics = async (req, res, next) => {
     
     let queryText = `
       SELECT ps.*, t.name as tournament_name, t.status as tournament_status,
-             t.start_date, t.end_date, t.session_type
+             t.start_date, t.end_date, t.config #>> '{sessions,frequency}' AS session_type
       FROM player_statistics ps
       JOIN tournaments t ON ps.tournament_id = t.id
       WHERE ps.player_id = $1`;

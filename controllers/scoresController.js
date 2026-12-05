@@ -14,7 +14,10 @@ const { validateScore } = require('../utils/helpers');
 async function lookupTournamentAndSession(tournamentId, sessionNumber, fromBody = false) {
   const missing = resource => (fromBody ? missingReference(resource) : notFound(resource));
   const tournamentResult = await query(
-    'SELECT id, schedule_type, (scoring_config->>\'games_per_session\')::int AS games_per_session, lineup_size FROM tournaments WHERE id = $1',
+    `SELECT id, schedule_type,
+            (config #>> '{sessions,games_per_session}')::int AS games_per_session,
+            (config #>> '{sessions,lineup_size}')::int AS lineup_size
+     FROM tournaments WHERE id = $1`,
     [tournamentId]
   );
   if (tournamentResult.rows.length === 0) throw missing('Tournament');
@@ -607,7 +610,7 @@ const updateScore = async (req, res, next) => {
         }
 
         const matchResult = await client.query(
-          `SELECT m.*, (t.scoring_config->>'games_per_session')::int AS games_per_session
+          `SELECT m.*, (t.config #>> '{sessions,games_per_session}')::int AS games_per_session
            FROM matches m
            JOIN tournaments t ON m.tournament_id = t.id
            WHERE m.session_id = $1 AND (m.home_team_id = $2 OR m.away_team_id = $2)`,

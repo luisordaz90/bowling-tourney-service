@@ -35,7 +35,7 @@ async function tryCompleteMatch(client, matchId, tournamentId, gamesPerSession, 
   // If lineupSize not provided, fetch from tournament
   if (!lineupSize) {
     const tournResult = await client.query(
-      'SELECT lineup_size FROM tournaments WHERE id = $1',
+      "SELECT (config #>> '{sessions,lineup_size}')::int AS lineup_size FROM tournaments WHERE id = $1",
       [tournamentId]
     );
     lineupSize = tournResult.rows[0]?.lineup_size || 3;

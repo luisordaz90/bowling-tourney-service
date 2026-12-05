@@ -101,7 +101,7 @@ const getStatistics = async (req, res, next) => {
          ) series_agg) AS highest_series,
         (SELECT COALESCE(ROUND(AVG(score)), 0) FROM scores WHERE tournament_id = $1) AS average_score,
         (SELECT COUNT(*) FROM tournament_sessions WHERE tournament_id = $1 AND status = 'completed') AS sessions_completed,
-        (SELECT total_sessions     FROM tournaments WHERE id = $1) AS total_sessions,
+        (SELECT (config #>> '{sessions,total}')::int FROM tournaments WHERE id = $1) AS total_sessions,
         (SELECT COUNT(*) FROM matches WHERE tournament_id = $1) AS total_matches,
         (SELECT COUNT(*) FROM matches WHERE tournament_id = $1 AND status = 'completed') AS completed_matches,
         (SELECT COUNT(*) FROM matches WHERE tournament_id = $1 AND status = 'scheduled') AS scheduled_matches,
