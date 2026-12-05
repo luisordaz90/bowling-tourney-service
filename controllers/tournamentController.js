@@ -3,6 +3,7 @@
 const { query, withTransaction } = require('../config/database');
 const { ConflictError, ValidationError, missingReference, notFound } = require('../utils/errors');
 const { SOLO, fromApi, deepMerge, resolve, assertValid } = require('../config/tournamentConfig');
+const { rosterReadiness } = require('../utils/registrationRules');
 
 const ENTRY_TYPES = ['team', 'solo'];
 const { toDateOnly } = require('../utils/dates');
@@ -137,6 +138,10 @@ async function activationProblems(tournament) {
   if (teams.rows[0].n < minTeams) problems.push(`needs at least ${minTeams} registered team${minTeams > 1 ? 's' : ''}`);
   if (sessions.rows[0].n === 0) problems.push('needs at least one session (create sessions or generate the schedule)');
   if (otherActive.rows.length > 0) problems.push('the league already has an active tournament');
+  // Every registered team needs a full roster with a captain (KAN-55)
+  for (const { ready, reasons, name } of (await rosterReadiness({ query }, tournament.id)).values()) {
+    if (!ready) problems.push(`team ${name} ${reasons.join(' and ')}`);
+  }
   return problems;
 }
 

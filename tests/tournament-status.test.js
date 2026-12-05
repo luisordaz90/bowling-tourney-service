@@ -17,13 +17,17 @@ async function tournament({ format = 'paired', teams = 2, sessions = 1, leagueId
   const res = await request(app).post('/api/tournaments').send({
     name: unique('Status Cup'), startDate: '2026-03-01', endDate: '2026-06-01', leagueId: league,
     scheduleType: format, rankingMethod: format === 'open' ? 'pins' : 'points',
-    config: { sessions: { total: 3, frequency: 'weekly' }, registration: { maxTeams: 8 } },
+    // Roster minimum of 1: each fixture team's captain makes its roster ready (KAN-55)
+    config: { sessions: { total: 3, frequency: 'weekly', lineupSize: 1 }, registration: { maxTeams: 8, rosterMin: 1 } },
   });
   const id = res.body.id;
   for (let i = 0; i < teams; i++) {
     const team = await request(app).post('/api/teams')
       .send({ name: unique('Status Team'), captainName: 'Cap', captainEmail: `${randomUUID()}@status.test` });
     await request(app).post('/api/registrations/teams').send({ tournamentId: id, teamId: team.body.id });
+    const captain = await request(app).post('/api/players').send({ name: 'Status Captain', email: `${randomUUID()}@status.test` });
+    await request(app).post('/api/registrations/players')
+      .send({ tournamentId: id, teamId: team.body.id, playerId: captain.body.id, role: 'captain' });
   }
   for (let n = 1; n <= sessions; n++) {
     await request(app).post('/api/sessions').send({ tournamentId: id, sessionNumber: n, sessionDate: '2026-03-02' });

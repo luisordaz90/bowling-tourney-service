@@ -182,4 +182,31 @@ async function registerSoloEntrant(client, { tournamentId, playerId }, options =
   return { team, created: true };
 }
 
-module.exports = { registerTeam, addRosterPlayer, registerSoloEntrant };
+// Roster readiness (KAN-55) for every non-withdrawn team in a tournament: at least
+// config.registration.roster_min active players and an active captain.
+// Returns Map(teamId → { ready, reasons, name }). `db` is anything with .query().
+async function rosterReadiness(db, tournamentId) {
+  const result = await db.query(
+    `SELECT tt.team_id, t.name,
+            (tour.config #>> '{registration,roster_min}')::int AS roster_min,
+            COUNT(tp.id) FILTER (WHERE tp.is_active)::int AS active_players,
+            bool_or(tp.is_active AND tp.role = 'captain') AS has_captain
+     FROM tournament_teams tt
+     JOIN teams t ON t.id = tt.team_id
+     JOIN tournaments tour ON tour.id = tt.tournament_id
+     LEFT JOIN team_players tp ON tp.team_id = tt.team_id AND tp.tournament_id = tt.tournament_id
+     WHERE tt.tournament_id = $1 AND tt.status <> 'withdrawn'
+     GROUP BY tt.team_id, t.name, tour.config`,
+    [tournamentId]
+  );
+  return new Map(result.rows.map(row => {
+    const reasons = [];
+    if (row.active_players < row.roster_min) {
+      reasons.push(`needs at least ${row.roster_min} active player${row.roster_min > 1 ? 's' : ''} (has ${row.active_players})`);
+    }
+    if (!row.has_captain) reasons.push('has no captain');
+    return [row.team_id, { ready: reasons.length === 0, reasons, name: row.name }];
+  }));
+}
+
+module.exports = { registerTeam, addRosterPlayer, registerSoloEntrant, rosterReadiness };
