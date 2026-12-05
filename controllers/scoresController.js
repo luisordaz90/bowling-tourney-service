@@ -42,6 +42,39 @@ async function resolveMatch(client, sessionId, teamId) {
   return result.rows[0];
 }
 
+// The handicap to apply to a player's games this session. Once the player has a
+// current_handicap it's used as-is (the trigger keeps it in step with their tier and
+// origin). For their first series it depends on their handicap origin (KAN-56):
+// carried_over starts at starting_handicap; new is handicapped from this very series
+// (so the first series isn't scratch); anything else starts at scratch (0).
+// `db` is a pool or a transaction client.
+async function handicapForSubmission(db, { tournamentId, playerId, seriesScores }) {
+  const stats = await db.query(
+    'SELECT current_handicap FROM player_statistics WHERE player_id = $1 AND tournament_id = $2',
+    [playerId, tournamentId]
+  );
+  if (stats.rows.length > 0) return stats.rows[0].current_handicap;
+
+  const tp = await db.query(
+    'SELECT category, handicap_origin, starting_handicap FROM tournament_players WHERE tournament_id = $1 AND player_id = $2',
+    [tournamentId, playerId]
+  );
+  const row = tp.rows[0];
+  if (!row) return 0;
+  if (row.handicap_origin === 'carried_over' && row.starting_handicap !== null) {
+    return row.starting_handicap;
+  }
+  if (row.handicap_origin === 'new') {
+    const avg = seriesScores.reduce((sum, g) => sum + g, 0) / seriesScores.length;
+    const res = await db.query(
+      'SELECT compute_player_handicap((SELECT config FROM tournaments WHERE id = $1), $2, $3, NULL, $4, $5) AS hdcp',
+      [tournamentId, row.category, 'new', avg, seriesScores.length]
+    );
+    return res.rows[0].hdcp;
+  }
+  return 0;
+}
+
 // Handicap recalculation is handled entirely by the DB trigger trg_recalculate_hdcp
 // (migration 015). It fires AFTER INSERT, UPDATE, and DELETE on scores for open-format rows.
 
@@ -286,11 +319,7 @@ const submitScore = async (req, res, next) => {
         throw new ConflictError('Score already recorded for this player in this session', 'SCORE_ALREADY_RECORDED');
       }
 
-      const statsResult = await query(
-        'SELECT current_handicap FROM player_statistics WHERE player_id = $1 AND tournament_id = $2',
-        [playerId, tournamentId]
-      );
-      const handicapApplied = statsResult.rows.length > 0 ? statsResult.rows[0].current_handicap : 0;
+      const handicapApplied = await handicapForSubmission({ query }, { tournamentId, playerId, seriesScores: scores });
 
       let firstRow;
       await withTransaction(async (client) => {
@@ -363,11 +392,7 @@ const submitScore = async (req, res, next) => {
         throw new ConflictError('Score already recorded for this player in this session', 'SCORE_ALREADY_RECORDED');
       }
 
-      const statsResult = await client.query(
-        'SELECT current_handicap FROM player_statistics WHERE player_id = $1 AND tournament_id = $2',
-        [playerId, tournamentId]
-      );
-      const handicapApplied = statsResult.rows.length > 0 ? statsResult.rows[0].current_handicap : 0;
+      const handicapApplied = await handicapForSubmission(client, { tournamentId, playerId, seriesScores: scores });
 
       let firstRow;
       for (let i = 0; i < games_per_session; i++) {
