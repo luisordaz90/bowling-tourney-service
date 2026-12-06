@@ -125,7 +125,7 @@ const updateTeam = async (req, res, next) => {
     }
 
     // Validate status if provided
-    if (status && !['active', 'inactive', 'withdrawn'].includes(status)) {
+    if (status && !['active', 'inactive', 'suspended'].includes(status)) {
       throw new ValidationError('Invalid team status');
     }
 
