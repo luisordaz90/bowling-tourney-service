@@ -271,6 +271,7 @@ paths:
               schema: { $ref: '#/components/schemas/Tournament' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
   /api/tournaments/{id}:

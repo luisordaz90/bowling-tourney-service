@@ -54,9 +54,12 @@ const createTournament = async (req, res, next) => {
       throw new ValidationError(`entryType must be one of ${ENTRY_TYPES.join(', ')}`);
     }
 
-    const leagueResult = await query('SELECT default_config FROM leagues WHERE id = $1', [leagueId]);
+    const leagueResult = await query('SELECT default_config, status FROM leagues WHERE id = $1', [leagueId]);
     if (leagueResult.rows.length === 0) {
       throw missingReference('League');
+    }
+    if (leagueResult.rows[0].status === 'archived') {
+      throw new ConflictError('An archived league cannot host new tournaments', 'LEAGUE_ARCHIVED');
     }
 
     // System defaults ← league defaults ← request; stored fully resolved, so later

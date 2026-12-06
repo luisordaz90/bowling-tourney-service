@@ -1,6 +1,6 @@
 // controllers/leagueController.js
 const { query, withTransaction } = require('../config/database');
-const { ConflictError, ValidationError, missingReference, notFound } = require('../utils/errors');
+const { ConflictError, ValidationError, ForbiddenError, missingReference, notFound } = require('../utils/errors');
 const { fromApi, deepMerge, assertValid } = require('../config/tournamentConfig');
 const { toCamelCase } = require('../utils/helpers');
 
@@ -53,6 +53,9 @@ const getLeagues = async (req, res, next) => {
     if (status) {
       queryText += ` AND status = $${paramCounter++}`;
       queryParams.push(status);
+    } else {
+      // Archived leagues are hidden unless asked for with ?status=archived (KAN-47)
+      queryText += ` AND status <> 'archived'`;
     }
     
     if (leagueType) {
@@ -104,6 +107,13 @@ const updateLeague = async (req, res, next) => {
       updateValues.push(leagueType);
     }
     if (status !== undefined) {
+      if (!['active', 'inactive', 'archived'].includes(status)) {
+        throw new ValidationError('Invalid league status');
+      }
+      // Archiving is a superadmin action (KAN-47).
+      if (status === 'archived' && !req.access?.superadmin) {
+        throw new ForbiddenError('Only a superadmin can archive a league');
+      }
       updateFields.push(`status = $${paramCounter++}`);
       updateValues.push(status);
     }
