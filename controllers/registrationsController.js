@@ -165,6 +165,44 @@ const removePlayer = async (req, res, next) => {
   }
 };
 
+// PUT /registrations/players/:playerId: change an active roster player's role (KAN-54),
+// keeping their row and history. Promoting to captain demotes the current captain to
+// regular, so a team has at most one captain per tournament.
+const updatePlayerRole = async (req, res, next) => {
+  try {
+    const { playerId } = req.params;
+    const { tournamentId, teamId, role } = req.body;
+    if (!tournamentId || !teamId) throw new ValidationError('tournamentId and teamId are required');
+    if (!['captain', 'regular', 'substitute'].includes(role)) throw new ValidationError('Invalid player role');
+
+    const payload = await withTransaction(async (client) => {
+      const existing = await client.query(
+        `SELECT id FROM team_players
+         WHERE tournament_id = $1 AND team_id = $2 AND player_id = $3 AND is_active = true FOR UPDATE`,
+        [tournamentId, teamId, playerId]
+      );
+      if (existing.rows.length === 0) {
+        throw new NotFoundError('Player is not on this team roster', 'ROSTER_ENTRY_NOT_FOUND');
+      }
+      if (role === 'captain') {
+        await client.query(
+          `UPDATE team_players SET role = 'regular'
+           WHERE tournament_id = $1 AND team_id = $2 AND role = 'captain' AND is_active = true AND player_id <> $3`,
+          [tournamentId, teamId, playerId]
+        );
+      }
+      const result = await client.query(
+        'UPDATE team_players SET role = $1 WHERE id = $2 RETURNING *',
+        [role, existing.rows[0].id]
+      );
+      return toCamelCase(result.rows[0]);
+    });
+    res.json(payload);
+  } catch (error) {
+    next(error);
+  }
+};
+
 // POST /registrations/solo: enter an individual into a solo tournament (KAN-75)
 const registerSolo = async (req, res, next) => {
   try {
@@ -263,6 +301,7 @@ const setTournamentPlayer = async (req, res, next) => {
 
 module.exports = {
   registerSolo,
+  updatePlayerRole,
   getTournamentPlayers,
   setTournamentPlayer,
   registerTeam,
