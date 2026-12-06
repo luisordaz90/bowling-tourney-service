@@ -18,6 +18,11 @@ async function resolveLeagueId(req) {
     return req.params.id;
   }
 
+  // Session routes using :id param (e.g., PUT/DELETE /api/sessions/:id)
+  if (req.params.id && req.baseUrl?.includes('/sessions')) {
+    return (await owners.session(req.params.id))?.leagueId ?? null;
+  }
+
   if (req.params.matchId) return (await owners.match(req.params.matchId))?.leagueId ?? null;
 
   const tournamentId = req.params.id || req.params.tournamentId || req.body?.tournamentId || req.query?.tournamentId;
@@ -120,6 +125,7 @@ const PERMISSIONS = {
 
   'session:create': superadminOrAdminOfLeague,
   'session:update': superadminOrAdminOfLeague,
+  'session:delete': superadminOrAdminOfLeague,
 
   'schedule:generate': superadminOrAdminOfLeague,
   'schedule:delete': superadminOrAdminOfLeague,

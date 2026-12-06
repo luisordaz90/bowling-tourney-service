@@ -138,4 +138,64 @@ const updateSessionStatus = async (req, res, next) => {
   }
 };
 
-module.exports = { createSession, getSessions, updateSessionStatus };
+// PUT /sessions/:id: fix a scheduled session's name, date or notes.
+const updateSession = async (req, res, next) => {
+  try {
+    const { sessionName, sessionDate, notes } = req.body;
+    if (sessionName === undefined && sessionDate === undefined && notes === undefined) {
+      throw new ValidationError('Provide at least one of sessionName, sessionDate, notes');
+    }
+
+    const payload = await withTransaction(async (client) => {
+      const current = await client.query('SELECT status FROM tournament_sessions WHERE id = $1 FOR UPDATE', [req.params.id]);
+      if (current.rows.length === 0) throw notFound('Session');
+      if (current.rows[0].status !== 'scheduled') {
+        throw new ConflictError('Only a scheduled session can be edited', 'SESSION_NOT_SCHEDULED');
+      }
+
+      const sets = [];
+      const params = [];
+      let i = 1;
+      if (sessionName !== undefined) { sets.push(`session_name = $${i++}`); params.push(sessionName); }
+      if (sessionDate !== undefined) { sets.push(`session_date = $${i++}`); params.push(toDateOnly(sessionDate, 'sessionDate')); }
+      if (notes !== undefined) { sets.push(`notes = $${i++}`); params.push(notes); }
+      params.push(req.params.id);
+
+      const result = await client.query(
+        `UPDATE tournament_sessions SET ${sets.join(', ')} WHERE id = $${i} RETURNING *`,
+        params
+      );
+      return toCamelCase(result.rows[0]);
+    });
+    res.json(payload);
+  } catch (error) {
+    next(error);
+  }
+};
+
+// DELETE /sessions/:id: remove a session created by mistake. Refused once it has
+// scores (they would cascade) or matches (they would be orphaned, FK SET NULL).
+const deleteSession = async (req, res, next) => {
+  try {
+    await withTransaction(async (client) => {
+      const current = await client.query('SELECT id FROM tournament_sessions WHERE id = $1 FOR UPDATE', [req.params.id]);
+      if (current.rows.length === 0) throw notFound('Session');
+
+      const scores = await client.query('SELECT 1 FROM scores WHERE session_id = $1 LIMIT 1', [req.params.id]);
+      if (scores.rows.length > 0) {
+        throw new ConflictError("A session with recorded scores can't be deleted", 'SESSION_HAS_SCORES');
+      }
+      const matches = await client.query('SELECT 1 FROM matches WHERE session_id = $1 LIMIT 1', [req.params.id]);
+      if (matches.rows.length > 0) {
+        throw new ConflictError('Delete the schedule before removing a session with matches', 'SESSION_HAS_MATCHES');
+      }
+
+      await client.query('DELETE FROM tournament_sessions WHERE id = $1', [req.params.id]);
+    });
+    res.status(204).send();
+  } catch (error) {
+    next(error);
+  }
+};
+
+module.exports = { createSession, getSessions, updateSessionStatus, updateSession, deleteSession };

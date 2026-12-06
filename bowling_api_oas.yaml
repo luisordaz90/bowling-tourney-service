@@ -828,6 +828,50 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
+  /api/sessions/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    put:
+      tags: [Sessions]
+      summary: Edit a scheduled session's name, date or notes
+      description: >
+        Permission: superadmin, or admin of the session's tournament's league. Only a
+        `scheduled` session can be edited (409 `SESSION_NOT_SCHEDULED`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                sessionName: { type: string }
+                sessionDate: { type: string, format: date }
+                notes: { type: string, nullable: true }
+      responses:
+        '200':
+          description: Updated session
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    delete:
+      tags: [Sessions]
+      summary: Delete a session
+      description: >
+        Permission: superadmin, or admin of the session's tournament's league. Refused once
+        the session has recorded scores (`SESSION_HAS_SCORES`) or matches (`SESSION_HAS_MATCHES`).
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
   /api/sessions/{id}/status:
     parameters:
       - $ref: '#/components/parameters/IdPath'
