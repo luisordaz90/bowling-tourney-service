@@ -157,6 +157,15 @@ const PERMISSIONS = {
   // handicap caps), so captains can't; admins of the tournament's league only.
   'registration:player:tier': adminOfRegistrationLeague,
 
+  // Changing a roster role: admins of the tournament's league; a team's captain may
+  // move their own players between regular and substitute only (not to/from captain).
+  'registration:player:role': async (req) => {
+    if (await adminOfRegistrationLeague(req)) return true;
+    const teamId = req.body?.teamId;
+    if (rosterRole(req.access, teamId, registrationTournamentId(req)) !== 'captain') return false;
+    return ['regular', 'substitute'].includes(req.body?.role);
+  },
+
   'match:create': superadminOrAdminOfLeague,
   'match:update': superadminOrAdminOfLeague,
 

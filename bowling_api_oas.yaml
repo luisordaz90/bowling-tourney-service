@@ -771,14 +771,45 @@ paths:
         '500': { $ref: '#/components/responses/ServerError' }
 
   /api/registrations/players/{playerId}:
-    parameters:
-      - $ref: '#/components/parameters/PlayerIdPath'
-      - $ref: '#/components/parameters/TournamentIdQuery'
-      - $ref: '#/components/parameters/TeamIdQuery'
+    put:
+      tags: [Registrations]
+      summary: Change a player's roster role
+      description: >
+        Permission: superadmin, admin of the tournament's league, or the team's captain in that
+        tournament (captains may only move players between `regular` and `substitute`). Keeps the
+        player's roster row and history. Promoting to `captain` demotes the current captain to
+        `regular`, so a team has at most one captain per tournament.
+      parameters:
+        - $ref: '#/components/parameters/PlayerIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tournamentId, teamId, role]
+              properties:
+                tournamentId: { type: string, format: uuid }
+                teamId: { type: string, format: uuid }
+                role: { $ref: '#/components/schemas/RosterRole' }
+      responses:
+        '200':
+          description: Updated roster entry
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamPlayer' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
     delete:
       tags: [Registrations]
       summary: Remove a player from a team's roster
       description: 'Permission: superadmin, admin of the tournament''s league, or the team''s captain in that tournament.'
+      parameters:
+        - $ref: '#/components/parameters/PlayerIdPath'
+        - $ref: '#/components/parameters/TournamentIdQuery'
+        - $ref: '#/components/parameters/TeamIdQuery'
       responses:
         '204': { $ref: '#/components/responses/NoContent' }
         '400': { $ref: '#/components/responses/BadRequest' }

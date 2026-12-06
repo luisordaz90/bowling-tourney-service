@@ -9,6 +9,7 @@ const {
   getRegisteredPlayers,
   removePlayer,
   registerSolo,
+  updatePlayerRole,
   getTournamentPlayers,
   setTournamentPlayer,
 } = require('../controllers/registrationsController');
@@ -25,6 +26,7 @@ router.post('/solo', authorize('registration:team:manage'), registerSolo);
 router.post('/players', authorize('registration:player:manage'), registerPlayer);
 router.get('/players', getRegisteredPlayers);
 router.delete('/players/:playerId', authorize('registration:player:manage'), removePlayer);
+router.put('/players/:playerId', authorize('registration:player:role'), updatePlayerRole);
 
 // Per-edition tier and handicap origin (tournament_players)
 router.get('/tournament-players', getTournamentPlayers);
