@@ -341,4 +341,5 @@ module.exports = {
   tryStartMatch,
   tryCompleteMatch,
   tryTransitionSession,
+  recalculateSessionHandicaps,
 };

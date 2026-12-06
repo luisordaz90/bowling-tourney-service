@@ -834,7 +834,11 @@ paths:
     put:
       tags: [Sessions]
       summary: Update a session's status
-      description: 'Permission: `session:update`.'
+      description: >
+        Permission: `session:update`. Allowed transitions: `scheduled` → `active` → `completed`,
+        and `scheduled` or `active` → `cancelled`; any other change is a 409
+        (`INVALID_SESSION_TRANSITION`). Completing a session recalculates handicaps for every
+        player who scored in it, the same as automatic completion.
       requestBody:
         required: true
         content:
@@ -853,6 +857,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
   # ── Schedule ────────────────────────────────────────────────────────────────
