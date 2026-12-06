@@ -2405,6 +2405,14 @@ components:
         description: { type: string }
         startDate: { type: string, format: date }
         endDate: { type: string, format: date }
+        season: { type: string }
+        year: { type: integer }
+        scheduleType:
+          allOf: [{ $ref: '#/components/schemas/ScheduleType' }]
+          description: 'Only while `draft` (409 `TOURNAMENT_NOT_DRAFT`). `open` requires rankingMethod `pins` (400).'
+        rankingMethod:
+          allOf: [{ $ref: '#/components/schemas/RankingMethod' }]
+          description: Only while `draft` (409 `TOURNAMENT_NOT_DRAFT`).
         config:
           allOf: [{ $ref: '#/components/schemas/TournamentConfig' }]
           description: >
