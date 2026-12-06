@@ -24,6 +24,19 @@ async function match(matchId) {
   return row ? { matchId: row.id, tournamentId: row.tournament_id, leagueId: row.league_id } : null;
 }
 
+// { sessionId, tournamentId, leagueId } or null when the session doesn't exist.
+async function session(sessionId) {
+  if (!sessionId) return null;
+  const result = await query(
+    `SELECT s.id, s.tournament_id, t.league_id
+     FROM tournament_sessions s JOIN tournaments t ON t.id = s.tournament_id
+     WHERE s.id = $1`,
+    [sessionId]
+  );
+  const row = result.rows[0];
+  return row ? { sessionId: row.id, tournamentId: row.tournament_id, leagueId: row.league_id } : null;
+}
+
 // Leagues where the player has any roster row (active or not).
 async function playerLeagues(playerId) {
   const result = await query(
@@ -71,4 +84,4 @@ async function teamMatchStatus(tournamentId, sessionNumber, teamId) {
   return result.rows[0]?.status ?? null;
 }
 
-module.exports = { tournament, match, playerLeagues, teamLeagues, openTournaments, teamMatchStatus };
+module.exports = { tournament, match, session, playerLeagues, teamLeagues, openTournaments, teamMatchStatus };
