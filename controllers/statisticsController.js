@@ -220,8 +220,8 @@ const getTeamTournamentStatistics = async (req, res, next) => {
           WHERE tournament_id = $1 AND team_id = $2) AS rank_position,
          COALESCE(SUM(
            CASE WHEN mp.home_team_id = $2
-                THEN (SELECT COALESCE(SUM(val::int), 0) FROM jsonb_array_elements_text(mp.home_game_points) AS t(val))
-                ELSE (SELECT COALESCE(SUM(val::int), 0) FROM jsonb_array_elements_text(mp.away_game_points) AS t(val))
+                THEN (SELECT COALESCE(SUM(val::numeric), 0) FROM jsonb_array_elements_text(mp.home_game_points) AS t(val))
+                ELSE (SELECT COALESCE(SUM(val::numeric), 0) FROM jsonb_array_elements_text(mp.away_game_points) AS t(val))
            END
          ), 0) AS total_game_points_won,
          COALESCE(SUM(
@@ -261,8 +261,9 @@ const getTeamTournamentStatistics = async (req, res, next) => {
       maxPossiblePoints: parseInt(stats.total_matches_played) * 4,
       rankPosition: stats.rank_position ? parseInt(stats.rank_position) : null,
       pointsBreakdown: {
-        totalGamePointsWon: parseInt(stats.total_game_points_won),
-        seriesPointsWon: parseInt(stats.series_points_won)
+        // Game and series points can be half-points after a tie, so keep them fractional.
+        totalGamePointsWon: parseFloat(stats.total_game_points_won),
+        seriesPointsWon: parseFloat(stats.series_points_won)
       }
     });
   } catch (error) {

@@ -3168,8 +3168,8 @@ components:
         pointsBreakdown:
           type: object
           properties:
-            totalGamePointsWon: { type: integer }
-            seriesPointsWon: { type: integer }
+            totalGamePointsWon: { type: number, description: May be fractional after tied games (half-points) }
+            seriesPointsWon: { type: number, description: May be fractional after a tied series (half-point) }
     TournamentPlayerStats:
       type: object
       properties:
