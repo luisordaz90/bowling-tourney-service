@@ -6,6 +6,8 @@ const { SOLO, fromApi, deepMerge, resolve, assertValid } = require('../config/to
 const { rosterReadiness } = require('../utils/registrationRules');
 
 const ENTRY_TYPES = ['team', 'solo'];
+const SCHEDULE_TYPES = ['paired', 'open'];
+const RANKING_METHODS = ['points', 'pins'];
 const { toDateOnly } = require('../utils/dates');
 const { toCamelCase } = require('../utils/helpers');
 
@@ -164,7 +166,8 @@ async function assertTransition(tournament, to) {
 
 const updateTournament = async (req, res, next) => {
   try {
-    const { name, description, startDate, endDate, status, sessionsCompleted, entryType } = req.body;
+    const { name, description, startDate, endDate, status, sessionsCompleted, entryType,
+            scheduleType, rankingMethod, season, year } = req.body;
 
     // Validate status if provided
     if (status && !['draft', 'active', 'completed', 'cancelled'].includes(status)) {
@@ -183,6 +186,22 @@ const updateTournament = async (req, res, next) => {
       await assertTransition(current, status);
     }
 
+    // Format columns (KAN-49): change only while draft.
+    if (scheduleType !== undefined && !SCHEDULE_TYPES.includes(scheduleType)) {
+      throw new ValidationError(`scheduleType must be one of ${SCHEDULE_TYPES.join(', ')}`);
+    }
+    if (rankingMethod !== undefined && !RANKING_METHODS.includes(rankingMethod)) {
+      throw new ValidationError(`rankingMethod must be one of ${RANKING_METHODS.join(', ')}`);
+    }
+    const scheduleChanges = scheduleType !== undefined && scheduleType !== current.schedule_type;
+    const rankingChanges = rankingMethod !== undefined && rankingMethod !== current.ranking_method;
+
+    // Name, description, dates, season and year can change in any status but completed/cancelled.
+    const editsIdentity = [name, description, startDate, endDate, season, year].some(v => v !== undefined);
+    if (editsIdentity && ['completed', 'cancelled'].includes(current.status)) {
+      throw new ConflictError(`A ${current.status} tournament's details can't be edited`, 'TOURNAMENT_CLOSED');
+    }
+
     if (name !== undefined) {
       updateFields.push(`name = $${paramCounter++}`);
       updateValues.push(name);
@@ -199,6 +218,14 @@ const updateTournament = async (req, res, next) => {
       updateFields.push(`end_date = $${paramCounter++}`);
       updateValues.push(toDateOnly(endDate, 'endDate'));
     }
+    if (season !== undefined) {
+      updateFields.push(`season = $${paramCounter++}`);
+      updateValues.push(season);
+    }
+    if (year !== undefined) {
+      updateFields.push(`year = $${paramCounter++}`);
+      updateValues.push(year != null ? parseInt(year) : null);
+    }
     // Settings and entry type can only change while the tournament is a draft;
     // resending the current values (as edit forms do) is not a change.
     if (entryType !== undefined && !ENTRY_TYPES.includes(entryType)) {
@@ -212,8 +239,22 @@ const updateTournament = async (req, res, next) => {
     const merged = deepMerge(current.config, patch, entryTypeChanges && entryType === 'solo' ? SOLO : {});
     const configChanges = JSON.stringify(merged) !== JSON.stringify(deepMerge(current.config));
 
-    if ((entryTypeChanges || configChanges) && current.status !== 'draft') {
+    if ((entryTypeChanges || configChanges || scheduleChanges || rankingChanges) && current.status !== 'draft') {
       throw new ConflictError('Tournament settings can only be changed while the tournament is a draft', 'TOURNAMENT_NOT_DRAFT');
+    }
+    // open tournaments rank by pins, not points (DB chk_open_requires_pins).
+    const effectiveSchedule = scheduleChanges ? scheduleType : current.schedule_type;
+    const effectiveRanking = rankingChanges ? rankingMethod : current.ranking_method;
+    if (effectiveSchedule === 'open' && effectiveRanking === 'points') {
+      throw new ValidationError('An open tournament must rank by pins, not points');
+    }
+    if (scheduleChanges) {
+      updateFields.push(`schedule_type = $${paramCounter++}`);
+      updateValues.push(scheduleType);
+    }
+    if (rankingChanges) {
+      updateFields.push(`ranking_method = $${paramCounter++}`);
+      updateValues.push(rankingMethod);
     }
     if (entryTypeChanges) {
       const registered = await query('SELECT COUNT(*) AS n FROM tournament_teams WHERE tournament_id = $1', [current.id]);
@@ -238,7 +279,7 @@ const updateTournament = async (req, res, next) => {
       updateValues.push(parseInt(sessionsCompleted));
     }
 
-    if (updateFields.length === 0 && (hasConfigInput || entryType !== undefined)) {
+    if (updateFields.length === 0 && (hasConfigInput || entryType !== undefined || scheduleType !== undefined || rankingMethod !== undefined)) {
       // Only unchanged settings were sent: nothing to do
       return res.json(toCamelCase(current));
     }
