@@ -4,6 +4,17 @@ const { query, withTransaction } = require('../config/database');
 const { ConflictError, ValidationError, missingReference, notFound } = require('../utils/errors');
 const { toDateOnly } = require('../utils/dates');
 const { toCamelCase } = require('../utils/helpers');
+const { recalculateSessionHandicaps } = require('../utils/matchLifecycle');
+const logger = require('../config/logger');
+
+// A session moves scheduled → active → completed, and may be cancelled while not yet
+// completed (KAN-57). Any other change (e.g. completed → scheduled) is rejected.
+const ALLOWED_SESSION_TRANSITIONS = {
+  scheduled: ['active', 'cancelled'],
+  active: ['completed', 'cancelled'],
+  completed: [],
+  cancelled: [],
+};
 
 const createSession = async (req, res, next) => {
   try {
@@ -83,14 +94,45 @@ const updateSessionStatus = async (req, res, next) => {
       throw new ValidationError('Invalid status');
     }
 
-    const result = await query(
-      'UPDATE tournament_sessions SET status = $1 WHERE id = $2 RETURNING *',
-      [status, req.params.id]
-    );
+    const payload = await withTransaction(async (client) => {
+      const current = await client.query(
+        'SELECT status FROM tournament_sessions WHERE id = $1 FOR UPDATE',
+        [req.params.id]
+      );
+      if (current.rows.length === 0) throw notFound('Session');
 
-    if (result.rows.length === 0) throw notFound('Session');
+      const from = current.rows[0].status;
+      if (!ALLOWED_SESSION_TRANSITIONS[from].includes(status)) {
+        throw new ConflictError(
+          `A ${from} session can't be changed to ${status}`,
+          'INVALID_SESSION_TRANSITION',
+          { from, to: status }
+        );
+      }
 
-    res.json(toCamelCase(result.rows[0]));
+      const result = await client.query(
+        'UPDATE tournament_sessions SET status = $1 WHERE id = $2 RETURNING *',
+        [status, req.params.id]
+      );
+
+      // Completing a session recalculates handicaps for everyone who scored in it,
+      // the same as auto-completion (matchLifecycle.tryTransitionSession). A SAVEPOINT
+      // keeps a recalc failure from aborting the status change.
+      if (status === 'completed') {
+        try {
+          await client.query('SAVEPOINT recalc_hdcp');
+          await recalculateSessionHandicaps(client, req.params.id);
+          await client.query('RELEASE SAVEPOINT recalc_hdcp');
+        } catch (err) {
+          await client.query('ROLLBACK TO SAVEPOINT recalc_hdcp');
+          logger.error({ err, sessionId: req.params.id }, 'Failed to recalculate session handicaps on manual completion');
+        }
+      }
+
+      return toCamelCase(result.rows[0]);
+    });
+
+    res.json(payload);
   } catch (error) {
     next(error);
   }
