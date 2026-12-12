@@ -171,6 +171,69 @@ async function upsertTeamStats(client, teamId, tournamentId, { won, lost, totalS
 }
 
 /**
+ * Undoes a match's completion: takes its points and score totals back out of both
+ * teams' team_statistics, deletes match_points and returns the match to in_progress
+ * with no winner. Used when a score of a completed match is deleted and when a match
+ * is reopened (KAN-60).
+ *
+ * @returns the match_points row that was removed, or null when the match had none
+ */
+async function reverseMatchCompletion(client, matchId) {
+  const mpResult = await client.query(
+    `SELECT mp.*, m.tournament_id, m.winner_team_id,
+            (t.config #>> '{sessions,games_per_session}')::int AS games_per_session
+     FROM match_points mp
+     JOIN matches m ON m.id = mp.match_id
+     JOIN tournaments t ON t.id = m.tournament_id
+     WHERE mp.match_id = $1`,
+    [matchId]
+  );
+  if (mpResult.rows.length === 0) return null;
+
+  const mp = mpResult.rows[0];
+  const maxPtsPerMatch = mp.games_per_session + 1;
+  const sides = [
+    [mp.home_team_id, mp.home_total_points, mp.winner_team_id === mp.home_team_id, mp.winner_team_id === mp.away_team_id],
+    [mp.away_team_id, mp.away_total_points, mp.winner_team_id === mp.away_team_id, mp.winner_team_id === mp.home_team_id],
+  ];
+
+  for (const [teamId, points, won, lost] of sides) {
+    const scoreResult = await client.query(
+      'SELECT COALESCE(SUM(score), 0)::INTEGER AS total FROM scores WHERE match_id = $1 AND team_id = $2',
+      [matchId, teamId]
+    );
+    // Average and points percentage are recomputed over the remaining matches.
+    await client.query(
+      `UPDATE team_statistics
+       SET total_matches_played = GREATEST(0, total_matches_played - 1),
+           matches_won      = GREATEST(0, matches_won - $3),
+           matches_lost     = GREATEST(0, matches_lost - $4),
+           total_team_score = GREATEST(0, total_team_score - $5),
+           total_points     = GREATEST(0, total_points - $6),
+           team_average     = CASE WHEN total_matches_played > 1
+             THEN ROUND((total_team_score - $5)::DECIMAL / (total_matches_played - 1), 2)
+             ELSE 0 END,
+           points_percentage = CASE WHEN total_matches_played > 1
+             THEN ROUND(((total_points - $6)::DECIMAL / ((total_matches_played - 1) * $7)) * 100, 2)
+             ELSE 0 END,
+           last_updated     = CURRENT_TIMESTAMP
+       WHERE team_id = $1 AND tournament_id = $2`,
+      [teamId, mp.tournament_id, won ? 1 : 0, lost ? 1 : 0,
+       scoreResult.rows[0].total, points, maxPtsPerMatch]
+    );
+  }
+
+  await client.query('DELETE FROM match_points WHERE match_id = $1', [matchId]);
+  await client.query(
+    `UPDATE matches SET status = 'in_progress', winner_team_id = NULL, updated_at = CURRENT_TIMESTAMP
+     WHERE id = $1`,
+    [matchId]
+  );
+
+  return mp;
+}
+
+/**
  * Auto-transitions session status based on its matches.
  * Only moves forward: scheduled → active → completed.
  * Never overrides 'cancelled'.
@@ -340,6 +403,7 @@ async function recalculateSessionHandicaps(client, sessionId) {
 module.exports = {
   tryStartMatch,
   tryCompleteMatch,
+  reverseMatchCompletion,
   tryTransitionSession,
   recalculateSessionHandicaps,
 };
