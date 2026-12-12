@@ -42,6 +42,20 @@ function legacyConfig(body) {
 // The request's config: deprecated fields first, then `config` (camelCase) on top.
 const requestConfig = body => deepMerge(legacyConfig(body), fromApi(body.config));
 
+// A tournament row as the API returns it: camelCase, plus the deprecated top-level
+// settings, read from config now that their columns are gone (KAN-78).
+function tournamentResponse(row) {
+  const { sessions = {}, registration = {}, handicap = null, points = null } = row.config || {};
+  return toCamelCase({
+    ...row,
+    max_teams: registration.max_teams ?? null,
+    total_sessions: sessions.total ?? null,
+    session_type: sessions.frequency ?? null,
+    lineup_size: sessions.lineup_size ?? null,
+    scoring_config: { games_per_session: sessions.games_per_session ?? null, handicap, points },
+  });
+}
+
 const createTournament = async (req, res, next) => {
   try {
     const { name, description, startDate, endDate, leagueId, scheduleType, rankingMethod, season, year } = req.body;
@@ -77,7 +91,7 @@ const createTournament = async (req, res, next) => {
        season || null, year != null ? parseInt(year) : null]
     );
 
-    res.status(201).json(toCamelCase(result.rows[0]));
+    res.status(201).json(tournamentResponse(result.rows[0]));
   } catch (error) {
     next(error);
   }
@@ -97,7 +111,7 @@ const getAllTournaments = async (req, res, next) => {
     }
     sql += ` ORDER BY t.created_at DESC`;
     const result = await query(sql, params);
-    res.json(toCamelCase(result.rows));
+    res.json(result.rows.map(tournamentResponse));
   } catch (error) {
     next(error);
   }
@@ -117,7 +131,7 @@ const getTournamentById = async (req, res, next) => {
       throw notFound('Tournament');
     }
 
-    res.json(toCamelCase(result.rows[0]));
+    res.json(tournamentResponse(result.rows[0]));
   } catch (error) {
     next(error);
   }
@@ -302,7 +316,7 @@ const updateTournament = async (req, res, next) => {
       throw notFound('Tournament');
     }
 
-    res.json(toCamelCase(result.rows[0]));
+    res.json(tournamentResponse(result.rows[0]));
   } catch (error) {
     next(error);
   }

@@ -57,8 +57,8 @@ describe('tournaments.config', () => {
       await request(app).post('/api/registrations/teams').send({ tournamentId: id, teamId: team.body.id });
     }
     expect((await request(app).post('/api/schedule/generate').send({ tournamentId: id })).status).toBe(201);
-    const after = await query("SELECT config #>> '{sessions,total}' AS total, total_sessions FROM tournaments WHERE id = $1", [id]);
-    expect(after.rows[0]).toEqual({ total: '3', total_sessions: 3 });
+    const after = await query("SELECT config #>> '{sessions,total}' AS total FROM tournaments WHERE id = $1", [id]);
+    expect(after.rows[0]).toEqual({ total: '3' });
   });
 
   it('the database rejects a lineup larger than the roster minimum', async () => {
@@ -68,9 +68,33 @@ describe('tournaments.config', () => {
     )).rejects.toThrow(/chk_config_roster/);
   });
 
-  it('the generated columns cannot be written', async () => {
-    const { id } = (await createTournament()).body;
-    await expect(query('UPDATE tournaments SET max_teams = 3 WHERE id = $1', [id])).rejects.toThrow(/can only be updated to DEFAULT/);
+  it('the compatibility columns are gone; responses still carry the deprecated fields (KAN-78)', async () => {
+    const columns = await query(
+      `SELECT table_name, column_name FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND (table_name, column_name) IN (('tournaments', 'max_teams'), ('tournaments', 'total_sessions'),
+           ('tournaments', 'session_type'), ('tournaments', 'lineup_size'), ('tournaments', 'scoring_config'),
+           ('leagues', 'max_teams_per_tournament'))`
+    );
+    expect(columns.rows).toEqual([]);
+
+    // PL/pgSQL bodies aren't dependency-tracked: none may still name a dropped column
+    // (JSON paths such as '{registration,max_teams}' are fine).
+    const fns = await query(
+      `SELECT p.proname, p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+       WHERE n.nspname = 'public'`
+    );
+    const dropped = /(?<![{,\w])(max_teams|total_sessions|session_type|lineup_size|scoring_config|max_teams_per_tournament)\b/;
+    expect(fns.rows.filter(f => dropped.test(f.prosrc)).map(f => f.proname)).toEqual([]);
+
+    const { id } = (await createTournament({ maxTeams: 6, totalSessions: 4, sessionType: 'weekly', lineupSize: 2 })).body;
+    const res = await request(app).get(`/api/tournaments/${id}`);
+    expect(res.body).toMatchObject({ maxTeams: 6, totalSessions: 4, sessionType: 'weekly', lineupSize: 2 });
+    expect(res.body.scoringConfig).toEqual({
+      gamesPerSession: res.body.config.sessions.gamesPerSession,
+      handicap: res.body.config.handicap,
+      points: res.body.config.points,
+    });
   });
 });
 

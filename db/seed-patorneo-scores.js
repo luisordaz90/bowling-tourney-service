@@ -156,14 +156,14 @@ async function seed() {
 
     // ── 1. Look up tournament ──────────────────────────────────────────
     const tourneyRes = await client.query(
-      "SELECT t.id, t.scoring_config FROM tournaments t JOIN leagues l ON t.league_id = l.id WHERE t.name = '28 Edicion' AND l.name = 'Patorneo'"
+      "SELECT t.id, t.config FROM tournaments t JOIN leagues l ON t.league_id = l.id WHERE t.name = '28 Edicion' AND l.name = 'Patorneo'"
     );
     if (tourneyRes.rows.length === 0) throw new Error('Tournament "28 Edicion" not found. Run seed-patorneo.js first.');
     const tournamentId = tourneyRes.rows[0].id;
     console.log(`Tournament: ${tournamentId}`);
 
-    // Point rules come from the tournament's scoring_config
-    const pts = tourneyRes.rows[0].scoring_config.points;
+    // Point rules come from the tournament's config
+    const pts = tourneyRes.rows[0].config.points;
     // Every team is awarded every bonus category (attendance, uniform, payment) for each match
     const bonusPoints = Object.fromEntries(pts.bonus_categories.map(c => [c, pts.per_bonus]));
     const bonusTotal = pts.bonus_categories.length * pts.per_bonus;
