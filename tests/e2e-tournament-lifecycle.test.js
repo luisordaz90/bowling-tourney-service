@@ -642,6 +642,19 @@ describe('E2E: Full Tournament Lifecycle', () => {
       );
     });
 
+    it('a completed match\'s scores are locked until it is reopened', async () => {
+      const locked = await request(app)
+        .put(`/api/tournaments/${ids.pairedTournament}/sessions/1/scores/${pid(0)}`)
+        .send({ teamId: tid(0), scores: [250, 250, 250] });
+      expect(locked.status).toBe(409);
+      expect(locked.body.code).toBe('MATCH_COMPLETED');
+
+      const reopen = await request(app)
+        .post(`/api/matches/${session1MatchForAlice.matchId}/reopen`)
+        .send({ reason: 'Alice\'s scores were entered wrong' });
+      expect(reopen.status).toBe(200);
+    });
+
     it('updates Alice score in paired match', async () => {
       const res = await request(app)
         .put(`/api/tournaments/${ids.pairedTournament}/sessions/1/scores/${pid(0)}`)
@@ -651,7 +664,7 @@ describe('E2E: Full Tournament Lifecycle', () => {
       expect(res.body.totalPins).toBe(750);
     });
 
-    it('verifies match still completed after score update', async () => {
+    it('the corrected full score set completes the match again', async () => {
       const res = await request(app)
         .get(`/api/matches/${session1MatchForAlice.matchId}`);
       expect(res.status).toBe(200);
@@ -674,7 +687,12 @@ describe('E2E: Full Tournament Lifecycle', () => {
       expect(res.body.currentHandicap).toBeLessThan(27);
     });
 
-    it('deletes Alice score in paired match — match reverts to in_progress', async () => {
+    it('deletes Alice score in paired match after a reopen — match stays in_progress', async () => {
+      const reopen = await request(app)
+        .post(`/api/matches/${session1MatchForAlice.matchId}/reopen`)
+        .send({ reason: 'Alice\'s scores belong to another session' });
+      expect(reopen.status).toBe(200);
+
       const del = await request(app)
         .delete(`/api/tournaments/${ids.pairedTournament}/sessions/1/scores/${pid(0)}`)
         .send({ teamId: tid(0) });

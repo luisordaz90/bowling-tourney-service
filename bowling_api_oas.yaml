@@ -1310,7 +1310,7 @@ paths:
     put:
       tags: [Scores]
       summary: Replace a player's games for a session
-      description: 'Permission: `score:update`: superadmin; admin of the tournament''s league; or the team''s captain in that tournament while the team''s match in that session is not completed. Only scores recorded for the given `teamId` are changed. `tournamentId` and `sessionNumber` can be sent in the body or the query string.'
+      description: 'Permission: `score:update`: superadmin; admin of the tournament''s league; or the team''s captain in that tournament while the team''s match in that session is not completed. Only scores recorded for the given `teamId` are changed. `tournamentId` and `sessionNumber` can be sent in the body or the query string. A completed match''s scores can''t change (409 `MATCH_COMPLETED`, `details.matchId`): reopen it first with `POST /api/matches/{matchId}/reopen`. Correcting a score in an open match whose score set is full completes it.'
       parameters:
         - { name: tournamentId, in: query, schema: { type: string, format: uuid } }
         - { name: sessionNumber, in: query, schema: { type: integer } }
@@ -1343,7 +1343,9 @@ paths:
       description: |
         Permission: `score:delete`: same rule as `score:update`. Only scores recorded for the
         given `teamId` are deleted. `tournamentId` and `sessionNumber` can be sent in the body
-        or the query string; `teamId` is read from the body only.
+        or the query string; `teamId` is read from the body only. A completed match's scores
+        can't be deleted (409 `MATCH_COMPLETED`, `details.matchId`): reopen it first with
+        `POST /api/matches/{matchId}/reopen`.
       parameters:
         - { name: tournamentId, in: query, schema: { type: string, format: uuid } }
         - { name: sessionNumber, in: query, schema: { type: integer } }

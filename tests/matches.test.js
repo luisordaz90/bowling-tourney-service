@@ -162,7 +162,20 @@ describe('Match score recording', () => {
 });
 
 describe('Match score update (PUT)', () => {
-  it('updates player scores and returns 200', async () => {
+  it('rejects a change to a completed match with 409 (KAN-63)', async () => {
+    const res = await request(app)
+      .put(`/api/tournaments/${tournamentId}/sessions/${sessionNumber}/scores/${homePlayerId}`)
+      .send({ teamId: homeTeamId, scores: [210, 220, 230] });
+
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('MATCH_COMPLETED');
+    expect(res.body.details).toEqual({ matchId });
+  });
+
+  it('updates player scores after the match is reopened', async () => {
+    const reopen = await request(app).post(`/api/matches/${matchId}/reopen`).send({ reason: 'Wrong scores' });
+    expect(reopen.status).toBe(200);
+
     const res = await request(app)
       .put(`/api/tournaments/${tournamentId}/sessions/${sessionNumber}/scores/${homePlayerId}`)
       .send({ teamId: homeTeamId, scores: [210, 220, 230] });
@@ -171,7 +184,7 @@ describe('Match score update (PUT)', () => {
     expect(res.body.scores).toEqual([210, 220, 230]);
   });
 
-  it('recomputes match points after update on a completed match', async () => {
+  it('recomputes match points when the corrected score set completes the match', async () => {
     // Scores updated — one team should dominate. Check that points were recomputed.
     const res = await request(app).get(`/api/matches/${matchId}`);
     expect(res.status).toBe(200);
@@ -201,7 +214,18 @@ describe('Match score update (PUT)', () => {
 });
 
 describe('Match score delete (DELETE)', () => {
-  it('deletes player scores and reverts match status', async () => {
+  it('rejects deleting from a completed match with 409 (KAN-63)', async () => {
+    const res = await request(app)
+      .delete(`/api/tournaments/${tournamentId}/sessions/${sessionNumber}/scores/${homePlayerId}`)
+      .send({ teamId: homeTeamId });
+
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('MATCH_COMPLETED');
+  });
+
+  it('deletes player scores once the match is reopened', async () => {
+    expect((await request(app).post(`/api/matches/${matchId}/reopen`).send({ reason: 'Wrong bowler' })).status).toBe(200);
+
     const res = await request(app)
       .delete(`/api/tournaments/${tournamentId}/sessions/${sessionNumber}/scores/${homePlayerId}`)
       .send({ teamId: homeTeamId });
