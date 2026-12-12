@@ -5,6 +5,7 @@ const {
   getStatistics,
   getAllPlayerStats,
   getPlayerStats,
+  getPlayerHandicapHistory,
   getAllTeamStats,
   getTeamStats,
   updatePlayerStats,
@@ -17,6 +18,7 @@ router.get('/', getStatistics);
 // Authenticated — detailed stats
 router.get('/players', getAllPlayerStats);
 router.get('/players/:playerId', getPlayerStats);
+router.get('/players/:playerId/handicap-history', getPlayerHandicapHistory);
 router.get('/teams', getAllTeamStats);
 router.get('/teams/:teamId', getTeamStats);
 

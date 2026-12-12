@@ -23,6 +23,12 @@ module.exports = {
     req.params = { ...req.params, tournamentId };
     return statisticsController.getPlayerTournamentStatistics(req, res, next);
   },
+  getPlayerHandicapHistory: (req, res, next) => {
+    const tournamentId = req.query?.tournamentId;
+    if (!tournamentId) throw new ValidationError('tournamentId is required');
+    req.params = { ...req.params, tournamentId };
+    return statisticsController.getPlayerHandicapHistory(req, res, next);
+  },
   getAllPlayerStats: (req, res, next) => {
     const tournamentId = req.query?.tournamentId;
     if (!tournamentId) throw new ValidationError('tournamentId is required');
