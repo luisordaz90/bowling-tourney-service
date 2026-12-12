@@ -37,4 +37,5 @@ module.exports = {
   // These are already flat (use :matchId param)
   getMatchById: matchesController.getMatchById,
   updateMatchStatus: matchesController.updateMatchStatus,
+  reopenMatch: matchesController.reopenMatch,
 };

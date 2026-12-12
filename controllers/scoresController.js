@@ -5,6 +5,7 @@
 const { query, withTransaction } = require('../config/database');
 const { ConflictError, NotFoundError, ValidationError, missingReference, notFound } = require('../utils/errors');
 const { validateScore } = require('../utils/helpers');
+const { tryStartMatch, tryCompleteMatch, reverseMatchCompletion, tryTransitionSession } = require('../utils/matchLifecycle');
 
 // ── Shared helpers ────────────────────────────────────────────────────────────
 
@@ -213,66 +214,6 @@ async function recomputeMatchCompletion(client, matchId, match, gamesPerSession)
   );
 }
 
-// Reverse match completion state entirely (for DELETE).
-async function reverseMatchCompletion(client, matchId, match, gamesPerSession) {
-  const mpResult = await client.query(
-    'SELECT * FROM match_points WHERE match_id = $1',
-    [matchId]
-  );
-
-  if (mpResult.rows.length === 0) return;
-
-  const mp = mpResult.rows[0];
-  const homeIsWinner = match.winner_team_id === mp.home_team_id;
-  const awayIsWinner = match.winner_team_id === mp.away_team_id;
-
-  // Get team score totals before deleting
-  const homeScoreResult = await client.query(
-    'SELECT COALESCE(SUM(score), 0)::INTEGER AS total FROM scores WHERE match_id = $1 AND team_id = $2',
-    [matchId, mp.home_team_id]
-  );
-  const awayScoreResult = await client.query(
-    'SELECT COALESCE(SUM(score), 0)::INTEGER AS total FROM scores WHERE match_id = $1 AND team_id = $2',
-    [matchId, mp.away_team_id]
-  );
-
-  await client.query(
-    `UPDATE team_statistics
-     SET total_matches_played = GREATEST(0, total_matches_played - 1),
-         matches_won  = GREATEST(0, matches_won - $3),
-         matches_lost = GREATEST(0, matches_lost - $4),
-         total_team_score = GREATEST(0, total_team_score - $5),
-         total_points = GREATEST(0, total_points - $6),
-         last_updated = CURRENT_TIMESTAMP
-     WHERE team_id = $1 AND tournament_id = $2`,
-    [mp.home_team_id, match.tournament_id,
-     homeIsWinner ? 1 : 0, awayIsWinner ? 1 : 0,
-     parseInt(homeScoreResult.rows[0].total), parseInt(mp.home_total_points)]
-  );
-
-  await client.query(
-    `UPDATE team_statistics
-     SET total_matches_played = GREATEST(0, total_matches_played - 1),
-         matches_won  = GREATEST(0, matches_won - $3),
-         matches_lost = GREATEST(0, matches_lost - $4),
-         total_team_score = GREATEST(0, total_team_score - $5),
-         total_points = GREATEST(0, total_points - $6),
-         last_updated = CURRENT_TIMESTAMP
-     WHERE team_id = $1 AND tournament_id = $2`,
-    [mp.away_team_id, match.tournament_id,
-     awayIsWinner ? 1 : 0, homeIsWinner ? 1 : 0,
-     parseInt(awayScoreResult.rows[0].total), parseInt(mp.away_total_points)]
-  );
-
-  await client.query('DELETE FROM match_points WHERE match_id = $1', [matchId]);
-
-  await client.query(
-    `UPDATE matches SET status = 'in_progress', winner_team_id = NULL, updated_at = CURRENT_TIMESTAMP
-     WHERE id = $1`,
-    [matchId]
-  );
-}
-
 // ── POST /tournaments/:tournamentId/sessions/:sessionNumber/scores ──────────
 
 const submitScore = async (req, res, next) => {
@@ -366,7 +307,6 @@ const submitScore = async (req, res, next) => {
 
     let responsePayload;
 
-    const { tryStartMatch, tryCompleteMatch, tryTransitionSession } = require('../utils/matchLifecycle');
 
     await withTransaction(async (client) => {
       const match = await resolveMatch(client, sessionId, teamId);
@@ -643,7 +583,13 @@ const updateScore = async (req, res, next) => {
 
         // Player statistics handled by DB trigger (trg_recalculate_hdcp)
 
-        await recomputeMatchCompletion(client, match.id, match, games_per_session);
+        if (match.status === 'completed') {
+          await recomputeMatchCompletion(client, match.id, match, games_per_session);
+        } else {
+          // An open match (e.g. reopened, KAN-60) completes as usual once its score set is full.
+          await tryCompleteMatch(client, match.id, tournamentId, games_per_session, lineup_size);
+          await tryTransitionSession(client, sessionId);
+        }
 
         responsePayload = {
           tournamentId,
@@ -727,7 +673,7 @@ const deleteScore = async (req, res, next) => {
 
         // Player statistics handled by DB trigger (trg_recalculate_hdcp)
 
-        await reverseMatchCompletion(client, match.id, match, games_per_session);
+        await reverseMatchCompletion(client, match.id);
 
         await client.query(
           'DELETE FROM scores WHERE match_id = $1 AND player_id = $2 AND team_id = $3',

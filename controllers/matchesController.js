@@ -2,6 +2,7 @@
 const { query, withTransaction } = require('../config/database');
 const { ConflictError, ValidationError, missingReference, notFound } = require('../utils/errors');
 const { toDateOnly } = require('../utils/dates');
+const { reverseMatchCompletion } = require('../utils/matchLifecycle');
 
 const getMatchById = async (req, res, next) => {
   try {
@@ -60,6 +61,18 @@ const updateMatchStatus = async (req, res, next) => {
       throw new ValidationError('Invalid status');
     }
 
+    const current = await query('SELECT status FROM matches WHERE id = $1', [req.params.matchId]);
+    if (current.rows.length === 0) {
+      throw notFound('Match');
+    }
+    // Leaving completed would keep the frozen points; that goes through reopen (KAN-60).
+    if (current.rows[0].status === 'completed' && status !== 'completed') {
+      throw new ConflictError(
+        `A completed match can't change status; reopen it with POST /api/matches/${req.params.matchId}/reopen`,
+        'MATCH_COMPLETED'
+      );
+    }
+
     const result = await query(
       `UPDATE matches SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 RETURNING *`,
       [status, req.params.matchId]
@@ -70,6 +83,79 @@ const updateMatchStatus = async (req, res, next) => {
     }
 
     res.json(result.rows[0]);
+  } catch (error) {
+    next(error);
+  }
+};
+
+const toReopening = row => ({
+  id: row.id,
+  matchId: row.match_id,
+  reopenedBy: row.reopened_by,
+  reason: row.reason,
+  previousWinnerTeamId: row.previous_winner_team_id,
+  previousPoints: row.previous_home_points === null ? null : {
+    home: parseFloat(row.previous_home_points),
+    away: parseFloat(row.previous_away_points),
+  },
+  reopenedAt: row.reopened_at,
+});
+
+// KAN-60: reopen a completed match so a wrong score can be fixed. Its points come out
+// of both teams' statistics, the match goes back to in_progress and its session to
+// active; the next full score set completes it again as usual. Recorded in
+// match_reopenings with who did it and why.
+const reopenMatch = async (req, res, next) => {
+  try {
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+    if (!reason) {
+      throw new ValidationError('reason is required');
+    }
+
+    const reopening = await withTransaction(async (client) => {
+      const matchResult = await client.query(
+        `SELECT m.id, m.status, m.session_id, m.winner_team_id, t.status AS tournament_status
+         FROM matches m JOIN tournaments t ON t.id = m.tournament_id
+         WHERE m.id = $1
+         FOR UPDATE OF m`,
+        [req.params.matchId]
+      );
+      if (matchResult.rows.length === 0) {
+        throw notFound('Match');
+      }
+      const match = matchResult.rows[0];
+
+      if (['completed', 'cancelled'].includes(match.tournament_status)) {
+        throw new ConflictError(`A ${match.tournament_status} tournament's matches can't be reopened`, 'TOURNAMENT_CLOSED');
+      }
+      if (match.status !== 'completed') {
+        throw new ConflictError('Only a completed match can be reopened', 'MATCH_NOT_COMPLETED');
+      }
+
+      const previous = await reverseMatchCompletion(client, match.id);
+      // A match completed by hand has no points to reverse; reopen it all the same.
+      await client.query(
+        `UPDATE matches SET status = 'in_progress', winner_team_id = NULL, updated_at = CURRENT_TIMESTAMP
+         WHERE id = $1`,
+        [match.id]
+      );
+      await client.query(
+        `UPDATE tournament_sessions SET status = 'active' WHERE id = $1 AND status = 'completed'`,
+        [match.session_id]
+      );
+
+      const inserted = await client.query(
+        `INSERT INTO match_reopenings
+           (match_id, reopened_by, reason, previous_winner_team_id, previous_home_points, previous_away_points)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING *`,
+        [match.id, req.access?.playerId ?? null, reason, match.winner_team_id,
+         previous?.home_total_points ?? null, previous?.away_total_points ?? null]
+      );
+      return inserted.rows[0];
+    });
+
+    res.json(toReopening(reopening));
   } catch (error) {
     next(error);
   }
@@ -248,6 +334,7 @@ const addTeamScoreInMatch = (req, res, next) => calculateTeamScoreInMatch(req, r
 module.exports = {
   getMatchById,
   updateMatchStatus,
+  reopenMatch,
   getPlayersMatchScore,
   addTeamScoreInMatch,
   getTeamsScoreInMatch,

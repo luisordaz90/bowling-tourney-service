@@ -1118,7 +1118,7 @@ paths:
     put:
       tags: [Matches]
       summary: Update a match's status
-      description: 'Permission: `match:update`.'
+      description: 'Permission: `match:update`. A completed match can''t change status (409 `MATCH_COMPLETED`); reopen it with `POST /api/matches/{matchId}/reopen`.'
       requestBody:
         required: true
         content:
@@ -1137,6 +1137,44 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/matches/{matchId}/reopen:
+    parameters:
+      - $ref: '#/components/parameters/MatchIdPath'
+    post:
+      tags: [Matches]
+      summary: Reopen a completed match to correct its scores
+      description: >-
+        Permission: `match:update` (superadmin, or admin of the match's league).
+        Removes the match's points, takes its result out of both teams' statistics and
+        standings, and returns the match to `in_progress` (its session to `active`).
+        Scores are kept. The next full score set completes the match again: correcting a
+        score with `PUT /api/scores/{playerId}` while the set is full completes it
+        immediately, so to fix several players delete their scores and resubmit them.
+        Every reopening is recorded with who reopened the match, why, and the result it replaced.
+        409 `MATCH_NOT_COMPLETED` when the match isn't completed; 409 `TOURNAMENT_CLOSED`
+        when its tournament is completed or cancelled.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, description: Why the match is reopened }
+      responses:
+        '200':
+          description: The reopening
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MatchReopening' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
   /api/matches/{matchId}/player-scores:
@@ -2955,6 +2993,24 @@ components:
               actual: { type: integer }
         isValid: { type: boolean }
     # ── Matches ───────────────────────────────────────────────────────────────
+    MatchReopening:
+      type: object
+      required: [id, matchId, reopenedBy, reason, previousWinnerTeamId, previousPoints, reopenedAt]
+      properties:
+        id: { type: string, format: uuid }
+        matchId: { type: string, format: uuid }
+        reopenedBy: { type: string, format: uuid, nullable: true, description: 'Player who reopened the match; null when the caller has no player record' }
+        reason: { type: string }
+        previousWinnerTeamId: { type: string, format: uuid, nullable: true }
+        previousPoints:
+          type: object
+          nullable: true
+          description: Total points the match had; null when it was completed without points
+          required: [home, away]
+          properties:
+            home: { type: number }
+            away: { type: number }
+        reopenedAt: { type: string, format: date-time }
     Match:
       type: object
       properties:
