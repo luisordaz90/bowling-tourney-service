@@ -6,6 +6,7 @@ const { query, withTransaction } = require('../config/database');
 const { ConflictError, NotFoundError, ValidationError, missingReference, notFound } = require('../utils/errors');
 const { validateScore } = require('../utils/helpers');
 const { tryStartMatch, tryCompleteMatch, tryTransitionSession } = require('../utils/matchLifecycle');
+const { assertEligible } = require('../utils/eligibility');
 
 // ── Shared helpers ────────────────────────────────────────────────────────────
 
@@ -15,7 +16,7 @@ const { tryStartMatch, tryCompleteMatch, tryTransitionSession } = require('../ut
 async function lookupTournamentAndSession(tournamentId, sessionNumber, fromBody = false) {
   const missing = resource => (fromBody ? missingReference(resource) : notFound(resource));
   const tournamentResult = await query(
-    `SELECT id, schedule_type,
+    `SELECT id, league_id, schedule_type,
             (config #>> '{sessions,games_per_session}')::int AS games_per_session,
             (config #>> '{sessions,lineup_size}')::int AS lineup_size
      FROM tournaments WHERE id = $1`,
@@ -115,6 +116,9 @@ const submitScore = async (req, res, next) => {
     if (scores.length !== games_per_session) {
       throw new ValidationError(`Expected ${games_per_session} scores, got ${scores.length}`);
     }
+
+    // A suspended or banned player can't bowl in the league (KAN-45).
+    await assertEligible({ query }, playerId, tournament.league_id);
 
     // ── Open format ──────────────────────────────────────────────────────────
     if (schedule_type === 'open') {

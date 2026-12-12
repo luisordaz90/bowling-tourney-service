@@ -8,9 +8,11 @@
 //                      capacity counts non-withdrawn teams
 //   roster add         tournament not completed/cancelled (substitutes join during
 //                      play) · roster below rosterMax · a removed player is
-//                      reactivated · one active team per player per league
+//                      reactivated · one active team per player per league · player
+//                      not suspended or banned in the league (KAN-45)
 
 const { ConflictError, missingReference } = require('./errors');
+const { assertEligible } = require('./eligibility');
 
 const TEAM_TYPE_FOR_ENTRY = { team: 'standard', solo: 'solo' };
 const CLOSED = ['completed', 'cancelled'];
@@ -85,6 +87,7 @@ async function addRosterPlayer(client, { tournamentId, teamId, playerId, role },
   if (CLOSED.includes(tournament.status)) {
     throw new ConflictError(`Rosters can't change once the tournament is ${tournament.status}`, 'TOURNAMENT_CLOSED');
   }
+  await assertEligible(client, playerId, tournament.league_id);
 
   const registration = await client.query(
     'SELECT id, status FROM tournament_teams WHERE tournament_id = $1 AND team_id = $2 FOR UPDATE',

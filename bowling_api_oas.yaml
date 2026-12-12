@@ -238,6 +238,65 @@ paths:
               schema: { type: array, items: { $ref: '#/components/schemas/LeagueViolation' } }
         '500': { $ref: '#/components/responses/ServerError' }
 
+  /api/leagues/{leagueId}/eligibility:
+    parameters:
+      - $ref: '#/components/parameters/LeagueIdPath'
+    get:
+      tags: [Leagues]
+      summary: Players' eligibility in a league
+      description: >-
+        Players with an eligibility record in the league, ordered by name. `inEffect` tells
+        whether a suspension or ban applies right now (no expiry, or an expiry in the future).
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [eligible, suspended, banned] } }
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/CursorParam'
+      responses:
+        '200':
+          description: One page of eligibility records
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlayerEligibilityPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/leagues/{leagueId}/eligibility/{playerId}:
+    parameters:
+      - $ref: '#/components/parameters/LeagueIdPath'
+      - $ref: '#/components/parameters/PlayerIdPath'
+    put:
+      tags: [Leagues]
+      summary: Suspend, ban or reinstate a player in a league
+      description: >-
+        Permission: `league:eligibility:manage` (superadmin, or admin of the league).
+        While a suspension or ban is in effect the player can't join a roster in the league's
+        tournaments or have scores submitted there (409 `PLAYER_INELIGIBLE`). Players already
+        on a roster stay on it. `reason` is required to suspend or ban; `expiresAt` (optional,
+        in the future) ends the suspension or ban. Setting `eligible` reinstates the player and
+        clears both.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [eligible, suspended, banned] }
+                reason: { type: string, description: Required for suspended and banned }
+                expiresAt: { type: string, format: date-time, nullable: true }
+      responses:
+        '200':
+          description: The player's eligibility in the league
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlayerEligibility' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
   /api/leagues/{leagueId}/violations/{violationId}:
     parameters:
       - $ref: '#/components/parameters/LeagueIdPath'
@@ -706,7 +765,8 @@ paths:
         its only (captain) roster member. Registering the same player again is a no-op (200).
         Follows the registration rules: the tournament must be a `draft` solo tournament
         (`TOURNAMENT_NOT_DRAFT`, `ENTRY_TYPE_MISMATCH`), within `maxTeams` (`TOURNAMENT_FULL`), and the
-        player can't be active on another team in the league (`PLAYER_IN_OTHER_TEAM`).
+        player can't be active on another team in the league (`PLAYER_IN_OTHER_TEAM`) or suspended or
+        banned in it (`PLAYER_INELIGIBLE`).
       requestBody:
         required: true
         content:
@@ -750,7 +810,7 @@ paths:
     post:
       tags: [Registrations]
       summary: Add a player to a team's roster in a tournament
-      description: 'Permission: superadmin, admin of the tournament''s league, or the team''s captain in that tournament. Roster rules (409 codes): not once the tournament is completed or cancelled (`TOURNAMENT_CLOSED`); the team must be registered (`TEAM_NOT_REGISTERED`); at most `config.registration.rosterMax` active players (`ROSTER_FULL`); one active team per player per league (`PLAYER_IN_OTHER_TEAM`); `PLAYER_ALREADY_ON_ROSTER`. A removed player rejoins on the same roster row.'
+      description: 'Permission: superadmin, admin of the tournament''s league, or the team''s captain in that tournament. Roster rules (409 codes): not once the tournament is completed or cancelled (`TOURNAMENT_CLOSED`); the team must be registered (`TEAM_NOT_REGISTERED`); at most `config.registration.rosterMax` active players (`ROSTER_FULL`); one active team per player per league (`PLAYER_IN_OTHER_TEAM`); not suspended or banned in the league (`PLAYER_INELIGIBLE`); `PLAYER_ALREADY_ON_ROSTER`. A removed player rejoins on the same roster row.'
       requestBody:
         required: true
         content:
@@ -1312,6 +1372,8 @@ paths:
       description: |
         Permission: `score:submit`: superadmin; admin of the tournament's league; the team's captain in that tournament (for any player on the team); or a regular player or substitute on the team, for their own `playerId` only.
         `scores` must contain exactly `config.sessions.gamesPerSession` values between 0 and 300.
+        A player suspended or banned in the tournament's league can't have scores submitted (409
+        `PLAYER_INELIGIBLE`, see `PUT /api/leagues/{leagueId}/eligibility/{playerId}`).
         `teamId` is required in every format, and the player must be an active member of that team in
         the tournament (409 `PLAYER_NOT_ON_ROSTER`). In paired tournaments the match
         completes, and points are calculated, once both line-ups have submitted every game.
@@ -1694,7 +1756,7 @@ paths:
               schema: { type: array, items: { $ref: '#/components/schemas/TeamPlayerWithDetails' } }
         '500': { $ref: '#/components/responses/ServerError' }
     post:
-      description: 'Roster rules (409 codes): not once the tournament is completed or cancelled (`TOURNAMENT_CLOSED`); the team must be registered (`TEAM_NOT_REGISTERED`); at most `config.registration.rosterMax` active players (`ROSTER_FULL`); one active team per player per league (`PLAYER_IN_OTHER_TEAM`); `PLAYER_ALREADY_ON_ROSTER`. A removed player rejoins on the same roster row.'
+      description: 'Roster rules (409 codes): not once the tournament is completed or cancelled (`TOURNAMENT_CLOSED`); the team must be registered (`TEAM_NOT_REGISTERED`); at most `config.registration.rosterMax` active players (`ROSTER_FULL`); one active team per player per league (`PLAYER_IN_OTHER_TEAM`); not suspended or banned in the league (`PLAYER_INELIGIBLE`); `PLAYER_ALREADY_ON_ROSTER`. A removed player rejoins on the same roster row.'
       tags: [Deprecated]
       deprecated: true
       summary: 'Use POST /api/registrations/players'
@@ -2370,6 +2432,26 @@ components:
             properties:
               type: { type: string, example: expired_ineligibility }
               message: { type: string }
+    PlayerEligibility:
+      type: object
+      required: [playerId, playerName, leagueId, status, reason, effectiveAt, expiresAt, inEffect, updatedAt, updatedBy]
+      properties:
+        playerId: { type: string, format: uuid }
+        playerName: { type: string }
+        leagueId: { type: string, format: uuid }
+        status: { type: string, enum: [eligible, suspended, banned] }
+        reason: { type: string, nullable: true }
+        effectiveAt: { type: string, format: date-time, description: When the current status was set }
+        expiresAt: { type: string, format: date-time, nullable: true, description: 'When a suspension or ban ends; null: no end' }
+        inEffect: { type: boolean, description: Whether a suspension or ban applies now }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string, format: uuid, nullable: true, description: Admin who made the latest change }
+    PlayerEligibilityPage:
+      type: object
+      required: [items, pagination]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/PlayerEligibility' } }
+        pagination: { $ref: '#/components/schemas/Pagination' }
     LeagueViolation:
       type: object
       properties:
