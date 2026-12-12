@@ -7,7 +7,8 @@ const {
   getLeagueById,
   updateLeague,
   validatePlayerTeamAssignment,
-  getLeagueViolations
+  getLeagueViolations,
+  updateLeagueViolation
 } = require('../controllers/leagueController');
 const {
   assignLeagueAdmin,
@@ -27,5 +28,6 @@ router.delete('/:leagueId/admins/:playerId', authorize('league:admin:manage'), r
 // Validation and eligibility routes
 router.post('/validate-assignment', validatePlayerTeamAssignment);
 router.get('/:leagueId/violations', getLeagueViolations);
+router.put('/:leagueId/violations/:violationId', authorize('league:violation:manage'), updateLeagueViolation);
 
 module.exports = router;

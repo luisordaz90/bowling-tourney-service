@@ -238,6 +238,41 @@ paths:
               schema: { type: array, items: { $ref: '#/components/schemas/LeagueViolation' } }
         '500': { $ref: '#/components/responses/ServerError' }
 
+  /api/leagues/{leagueId}/violations/{violationId}:
+    parameters:
+      - $ref: '#/components/parameters/LeagueIdPath'
+      - { name: violationId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [Leagues]
+      summary: Resolve or dismiss a violation
+      description: >-
+        Permission: `league:violation:manage` (superadmin, or admin of the league).
+        Closes an `open` violation as `resolved` or `dismissed`, recording who closed it
+        (`resolvedBy`), when (`resolvedAt`) and why (`resolutionNote`). A closed violation
+        stays closed: 409 `VIOLATION_CLOSED`. 404 `VIOLATION_NOT_FOUND` when the violation
+        doesn't exist in this league.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, note]
+              properties:
+                status: { type: string, enum: [resolved, dismissed] }
+                note: { type: string, minLength: 1, description: Why it was resolved or dismissed }
+      responses:
+        '200':
+          description: The closed violation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeagueViolation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
   # ── Tournaments ─────────────────────────────────────────────────────────────
   /api/tournaments:
     get:
@@ -2347,6 +2382,8 @@ components:
         status: { type: string, enum: [open, resolved, dismissed] }
         detectedAt: { type: string, format: date-time }
         resolvedAt: { type: string, format: date-time, nullable: true }
+        resolvedBy: { type: string, format: uuid, nullable: true, description: Player who resolved or dismissed it }
+        resolutionNote: { type: string, nullable: true }
         teamName: { type: string }
         leagueName: { type: string }
         playerName: { type: string, nullable: true }

@@ -282,11 +282,8 @@ const getPlayerLeagueHistory = async (req, res, next) => {
   }
 };
 
-const getLeagueViolations = async (req, res, next) => {
-  try {
-    const { status, violationType } = req.query;
-    
-    let queryText = `
+// A league's violations with team, league and player names; newest first.
+const VIOLATIONS_SQL = `
       SELECT tlv.*, t.name as team_name, l.name as league_name,
              p.name as player_name
       FROM team_league_violations tlv
@@ -294,6 +291,12 @@ const getLeagueViolations = async (req, res, next) => {
       JOIN leagues l ON tlv.league_id = l.id
       LEFT JOIN players p ON tlv.player_id = p.id
       WHERE tlv.league_id = $1`;
+
+const getLeagueViolations = async (req, res, next) => {
+  try {
+    const { status, violationType } = req.query;
+    
+    let queryText = VIOLATIONS_SQL;
     
     const queryParams = [req.params.leagueId];
     let paramCounter = 2;
@@ -317,6 +320,46 @@ const getLeagueViolations = async (req, res, next) => {
   }
 };
 
+// KAN-46: close an open violation as resolved or dismissed, recording who and why.
+// A closed violation stays closed.
+const updateLeagueViolation = async (req, res, next) => {
+  try {
+    const { leagueId, violationId } = req.params;
+    const { status } = req.body;
+    const note = typeof req.body.note === 'string' ? req.body.note.trim() : '';
+
+    if (!['resolved', 'dismissed'].includes(status)) {
+      throw new ValidationError('status must be one of resolved, dismissed');
+    }
+    if (!note) {
+      throw new ValidationError('note is required');
+    }
+
+    const current = await query(
+      'SELECT status FROM team_league_violations WHERE id = $1 AND league_id = $2',
+      [violationId, leagueId]
+    );
+    if (current.rows.length === 0) {
+      throw notFound('Violation');
+    }
+
+    const updated = await query(
+      `UPDATE team_league_violations
+       SET status = $1, resolution_note = $2, resolved_by = $3, resolved_at = CURRENT_TIMESTAMP
+       WHERE id = $4 AND status = 'open'`,
+      [status, note, req.access?.playerId ?? null, violationId]
+    );
+    if (updated.rowCount === 0) {
+      throw new ConflictError(`The violation is already ${current.rows[0].status}`, 'VIOLATION_CLOSED');
+    }
+
+    const result = await query(`${VIOLATIONS_SQL} AND tlv.id = $2`, [leagueId, violationId]);
+    res.json(toCamelCase(result.rows[0]));
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   // League management
   createLeague,
@@ -326,5 +369,6 @@ module.exports = {
   // Validation and eligibility
   validatePlayerTeamAssignment,
   getPlayerLeagueHistory,
-  getLeagueViolations
+  getLeagueViolations,
+  updateLeagueViolation
 };
