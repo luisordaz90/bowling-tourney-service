@@ -109,6 +109,23 @@ describe('PUT /api/statistics/teams/:teamId', () => {
 
 // --- Deprecation headers ---
 
+describe('Manual statistics overwrites are deprecated (KAN-64)', () => {
+  const someId = '00000000-0000-4000-8000-000000000000';
+
+  it.each([
+    `/api/statistics/players/${someId}`,
+    `/api/statistics/teams/${someId}`,
+    `/api/player-statistics/${someId}/${someId}`,
+    `/api/team-statistics/${someId}/${someId}`,
+  ])('PUT %s points to match reopen', async (url) => {
+    // A regular player is refused, but the deprecation headers are already set.
+    const res = await request(app).put(url).set('X-User-Role', 'player').send({ tournamentId });
+    expect(res.status).toBe(403);
+    expect(res.headers.deprecation).toBe('true');
+    expect(res.headers.link).toBe('</api/matches/:matchId/reopen>; rel="successor-version"');
+  });
+});
+
 describe('Statistics errors', () => {
   const unknown = '00000000-0000-4000-8000-000000000000';
 
