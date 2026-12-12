@@ -11,6 +11,6 @@ const deprecate = (replacement) => (req, res, next) => {
   next();
 };
 
-router.put('/:playerId/:tournamentId', deprecate('/statistics/players/:playerId'), authorize('statistics:update'), updatePlayerStatistics);
+router.put('/:playerId/:tournamentId', deprecate('/matches/:matchId/reopen'), authorize('statistics:update'), updatePlayerStatistics);
 
 module.exports = router;

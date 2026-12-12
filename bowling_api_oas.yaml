@@ -1443,8 +1443,9 @@ paths:
         '500': { $ref: '#/components/responses/ServerError' }
     put:
       tags: [Standings & Statistics]
+      deprecated: true
       summary: Upsert a player's statistics row
-      description: 'Permission: `statistics:update`.'
+      description: 'Deprecated (KAN-64): statistics are derived from scores, and the next match completion overwrites a manual change. To correct a result, reopen the match with `POST /api/matches/{matchId}/reopen` and fix its scores. Permission: `statistics:update`.'
       requestBody:
         required: true
         content:
@@ -1526,8 +1527,9 @@ paths:
         '500': { $ref: '#/components/responses/ServerError' }
     put:
       tags: [Standings & Statistics]
+      deprecated: true
       summary: Upsert a team's statistics row
-      description: 'Permission: `statistics:update`.'
+      description: 'Deprecated (KAN-64): statistics are derived from scores, and the next match completion overwrites a manual change. To correct a result, reopen the match with `POST /api/matches/{matchId}/reopen` and fix its scores. Permission: `statistics:update`.'
       requestBody:
         required: true
         content:
@@ -2038,8 +2040,8 @@ paths:
     put:
       tags: [Deprecated]
       deprecated: true
-      summary: 'Use PUT /api/statistics/players/{playerId}'
-      description: Unlike the flat route, this one has no permission check.
+      summary: 'Use POST /api/matches/{matchId}/reopen'
+      description: 'Statistics are derived from scores; correct a result by reopening the match and fixing its scores (KAN-64). Permission: `statistics:update`.'
       requestBody:
         required: true
         content:
@@ -2062,8 +2064,8 @@ paths:
     put:
       tags: [Deprecated]
       deprecated: true
-      summary: 'Use PUT /api/statistics/teams/{teamId}'
-      description: Unlike the flat route, this one has no permission check.
+      summary: 'Use POST /api/matches/{matchId}/reopen'
+      description: 'Statistics are derived from scores; correct a result by reopening the match and fixing its scores (KAN-64). Permission: `statistics:update`.'
       requestBody:
         required: true
         content:
