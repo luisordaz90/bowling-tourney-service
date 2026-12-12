@@ -10,6 +10,7 @@ const {
   getLeagueViolations,
   updateLeagueViolation
 } = require('../controllers/leagueController');
+const { getLeagueEligibility, setPlayerEligibility } = require('../controllers/eligibilityController');
 const {
   assignLeagueAdmin,
   removeLeagueAdmin
@@ -29,5 +30,7 @@ router.delete('/:leagueId/admins/:playerId', authorize('league:admin:manage'), r
 router.post('/validate-assignment', validatePlayerTeamAssignment);
 router.get('/:leagueId/violations', getLeagueViolations);
 router.put('/:leagueId/violations/:violationId', authorize('league:violation:manage'), updateLeagueViolation);
+router.get('/:leagueId/eligibility', getLeagueEligibility);
+router.put('/:leagueId/eligibility/:playerId', authorize('league:eligibility:manage'), setPlayerEligibility);
 
 module.exports = router;

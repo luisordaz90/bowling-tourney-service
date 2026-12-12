@@ -119,6 +119,7 @@ const PERMISSIONS = {
   'league:update': superadminOrAdminOfLeague,
   'league:admin:manage': (req) => req.access.superadmin,
   'league:violation:manage': superadminOrAdminOfLeague,
+  'league:eligibility:manage': superadminOrAdminOfLeague,
 
   'tournament:create': superadminOrAdminOfLeague,
   'tournament:update': superadminOrAdminOfLeague,
