@@ -5,7 +5,7 @@
 const { query, withTransaction } = require('../config/database');
 const { ConflictError, NotFoundError, ValidationError, missingReference, notFound } = require('../utils/errors');
 const { validateScore } = require('../utils/helpers');
-const { tryStartMatch, tryCompleteMatch, reverseMatchCompletion, tryTransitionSession } = require('../utils/matchLifecycle');
+const { tryStartMatch, tryCompleteMatch, tryTransitionSession } = require('../utils/matchLifecycle');
 
 // ── Shared helpers ────────────────────────────────────────────────────────────
 
@@ -79,140 +79,20 @@ async function handicapForSubmission(db, { tournamentId, playerId, seriesScores 
   return 0;
 }
 
+// A completed match's points are frozen: its scores change only after it is reopened
+// (KAN-63, reopen in KAN-60).
+function assertMatchOpen(match) {
+  if (match.status === 'completed') {
+    throw new ConflictError(
+      `The match is completed; reopen it with POST /api/matches/${match.id}/reopen to correct its scores`,
+      'MATCH_COMPLETED',
+      { matchId: match.id }
+    );
+  }
+}
+
 // Handicap recalculation is handled entirely by the DB trigger trg_recalculate_hdcp
 // (migration 015). It fires AFTER INSERT, UPDATE, and DELETE on scores for open-format rows.
-
-// Reverse+recompute match points and team_statistics after a paired score change.
-// Used by both updateScore and deleteScore for paired format.
-async function recomputeMatchCompletion(client, matchId, match, gamesPerSession) {
-  const mpResult = await client.query(
-    'SELECT * FROM match_points WHERE match_id = $1',
-    [matchId]
-  );
-
-  if (mpResult.rows.length === 0) return;
-
-  const oldPoints = mpResult.rows[0];
-  const maxPtsPerMatch = gamesPerSession + 1;
-  const oldHomeIsWinner = match.winner_team_id === oldPoints.home_team_id;
-  const oldAwayIsWinner = match.winner_team_id === oldPoints.away_team_id;
-
-  // Reverse old team_statistics for both teams
-  await client.query(
-    `UPDATE team_statistics
-     SET total_matches_played = GREATEST(0, total_matches_played - 1),
-         matches_won  = GREATEST(0, matches_won - $3),
-         matches_lost = GREATEST(0, matches_lost - $4),
-         total_points = GREATEST(0, total_points - $5),
-         last_updated = CURRENT_TIMESTAMP
-     WHERE team_id = $1 AND tournament_id = $2`,
-    [oldPoints.home_team_id, match.tournament_id,
-     oldHomeIsWinner ? 1 : 0, oldAwayIsWinner ? 1 : 0,
-     parseInt(oldPoints.home_total_points)]
-  );
-
-  await client.query(
-    `UPDATE team_statistics
-     SET total_matches_played = GREATEST(0, total_matches_played - 1),
-         matches_won  = GREATEST(0, matches_won - $3),
-         matches_lost = GREATEST(0, matches_lost - $4),
-         total_points = GREATEST(0, total_points - $5),
-         last_updated = CURRENT_TIMESTAMP
-     WHERE team_id = $1 AND tournament_id = $2`,
-    [oldPoints.away_team_id, match.tournament_id,
-     oldAwayIsWinner ? 1 : 0, oldHomeIsWinner ? 1 : 0,
-     parseInt(oldPoints.away_total_points)]
-  );
-
-  // Recompute match points
-  const pointsResult = await client.query(
-    'SELECT * FROM calculate_match_points($1)',
-    [matchId]
-  );
-  const points = pointsResult.rows[0];
-
-  await client.query(
-    `UPDATE match_points SET
-       home_game_points   = $2,
-       home_series_points = $3,
-       home_total_points  = $4,
-       away_game_points   = $5,
-       away_series_points = $6,
-       away_total_points  = $7,
-       calculated_at      = CURRENT_TIMESTAMP
-     WHERE match_id = $1`,
-    [matchId,
-     JSON.stringify(points.home_game_pts), points.home_series_pts, points.home_total_pts,
-     JSON.stringify(points.away_game_pts), points.away_series_pts, points.away_total_pts]
-  );
-
-  let winnerTeamId = null;
-  if (points.home_total_pts > points.away_total_pts) {
-    winnerTeamId = points.home_team_id;
-  } else if (points.away_total_pts > points.home_total_pts) {
-    winnerTeamId = points.away_team_id;
-  }
-
-  await client.query(
-    'UPDATE matches SET winner_team_id = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2',
-    [winnerTeamId, matchId]
-  );
-
-  // Re-apply team_statistics
-  const homeIsWinner = winnerTeamId === points.home_team_id;
-  const awayIsWinner = winnerTeamId === points.away_team_id;
-
-  const homeScoreResult = await client.query(
-    'SELECT COALESCE(SUM(score), 0)::INTEGER AS total FROM scores WHERE match_id = $1 AND team_id = $2',
-    [matchId, points.home_team_id]
-  );
-  const awayScoreResult = await client.query(
-    'SELECT COALESCE(SUM(score), 0)::INTEGER AS total FROM scores WHERE match_id = $1 AND team_id = $2',
-    [matchId, points.away_team_id]
-  );
-  const homeTotal = parseInt(homeScoreResult.rows[0].total);
-  const awayTotal = parseInt(awayScoreResult.rows[0].total);
-
-  await client.query(
-    `UPDATE team_statistics
-     SET total_matches_played = total_matches_played + 1,
-         matches_won  = matches_won + $3,
-         matches_lost = matches_lost + $4,
-         total_team_score = total_team_score + $5,
-         total_points = total_points + $6,
-         team_average = CASE WHEN (total_matches_played + 1) > 0
-           THEN ROUND((total_team_score + $5)::DECIMAL / (total_matches_played + 1), 2)
-           ELSE 0 END,
-         points_percentage = CASE WHEN (total_matches_played + 1) > 0
-           THEN ROUND(((total_points + $6)::DECIMAL / ((total_matches_played + 1) * $7)) * 100, 2)
-           ELSE 0 END,
-         last_updated = CURRENT_TIMESTAMP
-     WHERE team_id = $1 AND tournament_id = $2`,
-    [points.home_team_id, match.tournament_id,
-     homeIsWinner ? 1 : 0, awayIsWinner ? 1 : 0,
-     homeTotal, points.home_total_pts, maxPtsPerMatch]
-  );
-
-  await client.query(
-    `UPDATE team_statistics
-     SET total_matches_played = total_matches_played + 1,
-         matches_won  = matches_won + $3,
-         matches_lost = matches_lost + $4,
-         total_team_score = total_team_score + $5,
-         total_points = total_points + $6,
-         team_average = CASE WHEN (total_matches_played + 1) > 0
-           THEN ROUND((total_team_score + $5)::DECIMAL / (total_matches_played + 1), 2)
-           ELSE 0 END,
-         points_percentage = CASE WHEN (total_matches_played + 1) > 0
-           THEN ROUND(((total_points + $6)::DECIMAL / ((total_matches_played + 1) * $7)) * 100, 2)
-           ELSE 0 END,
-         last_updated = CURRENT_TIMESTAMP
-     WHERE team_id = $1 AND tournament_id = $2`,
-    [points.away_team_id, match.tournament_id,
-     awayIsWinner ? 1 : 0, homeIsWinner ? 1 : 0,
-     awayTotal, points.away_total_pts, maxPtsPerMatch]
-  );
-}
 
 // ── POST /tournaments/:tournamentId/sessions/:sessionNumber/scores ──────────
 
@@ -568,10 +448,9 @@ const updateScore = async (req, res, next) => {
         if (oldResult.rows.length === 0) {
           throw new NotFoundError('No scores found for this player in this match', 'SCORE_NOT_FOUND');
         }
+        assertMatchOpen(match);
 
-        const oldTotal = oldResult.rows.reduce((s, r) => s + r.score, 0);
         const newTotal = scores.reduce((s, g) => s + g, 0);
-        const delta = newTotal - oldTotal;
 
         for (let i = 0; i < games_per_session; i++) {
           await client.query(
@@ -583,13 +462,9 @@ const updateScore = async (req, res, next) => {
 
         // Player statistics handled by DB trigger (trg_recalculate_hdcp)
 
-        if (match.status === 'completed') {
-          await recomputeMatchCompletion(client, match.id, match, games_per_session);
-        } else {
-          // An open match (e.g. reopened, KAN-60) completes as usual once its score set is full.
-          await tryCompleteMatch(client, match.id, tournamentId, games_per_session, lineup_size);
-          await tryTransitionSession(client, sessionId);
-        }
+        // A full score set (e.g. after a reopen, KAN-60) completes the match as usual.
+        await tryCompleteMatch(client, match.id, tournamentId, games_per_session, lineup_size);
+        await tryTransitionSession(client, sessionId);
 
         responsePayload = {
           tournamentId,
@@ -661,19 +536,15 @@ const deleteScore = async (req, res, next) => {
         const match = matchResult.rows[0];
 
         const oldResult = await client.query(
-          'SELECT SUM(score) AS total, COUNT(*) AS games FROM scores WHERE match_id = $1 AND player_id = $2 AND team_id = $3',
+          'SELECT COUNT(*)::int AS games FROM scores WHERE match_id = $1 AND player_id = $2 AND team_id = $3',
           [match.id, playerId, teamId]
         );
-        if (parseInt(oldResult.rows[0].games) === 0) {
+        if (oldResult.rows[0].games === 0) {
           throw new NotFoundError('No scores found for this player in this match', 'SCORE_NOT_FOUND');
         }
-
-        const oldTotal = parseInt(oldResult.rows[0].total);
-        const oldGames = parseInt(oldResult.rows[0].games);
+        assertMatchOpen(match);
 
         // Player statistics handled by DB trigger (trg_recalculate_hdcp)
-
-        await reverseMatchCompletion(client, match.id);
 
         await client.query(
           'DELETE FROM scores WHERE match_id = $1 AND player_id = $2 AND team_id = $3',

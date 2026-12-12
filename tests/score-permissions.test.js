@@ -139,7 +139,14 @@ describe('Correcting scores', () => {
       expect((await correct(ids.home_captain, ids.home_regular, ids.home, 240)).status).toBe(403);
     });
 
-    it('an admin of the tournament\'s league still can', async () => {
+    it('an admin of the tournament\'s league can only after reopening it (KAN-63)', async () => {
+      const blocked = await correct(ids.admin, ids.home_regular, ids.home, 240);
+      expect(blocked.status).toBe(409);
+      expect(blocked.body.code).toBe('MATCH_COMPLETED');
+
+      const reopened = await request(app).post(`/api/matches/${blocked.body.details.matchId}/reopen`)
+        .set(as(ids.admin)).send({ reason: 'Score correction' });
+      expect(reopened.status).toBe(200);
       expect((await correct(ids.admin, ids.home_regular, ids.home, 240)).status).toBe(200);
     });
   });

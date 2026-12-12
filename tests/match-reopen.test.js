@@ -1,5 +1,6 @@
 // tests/match-reopen.test.js
 // KAN-60: reopen a completed match, fix a score, and the points and standings follow.
+// KAN-63: until it is reopened, a completed match's scores can't change.
 const request = require('supertest');
 const { randomUUID } = require('crypto');
 const app = require('../server');
@@ -94,6 +95,18 @@ describe('Reopening a match', () => {
     it('a regular player or an admin of another league cannot reopen', async () => {
       expect((await reopen(ids.regular)).status).toBe(403);
       expect((await reopen(ids.otherAdmin)).status).toBe(403);
+    });
+
+    it('its scores can\'t be corrected or deleted until it is reopened (KAN-63)', async () => {
+      const body = { tournamentId: ids.tournament, sessionNumber: 1, teamId: ids.away };
+      const put = await request(app).put(`/api/scores/${ids.awayPlayer}`).set(as(ids.admin))
+        .send({ ...body, scores: [250, 250, 250] });
+      const del = await request(app).delete(`/api/scores/${ids.awayPlayer}`).set(as(ids.admin)).send(body);
+      for (const res of [put, del]) {
+        expect(res.status).toBe(409);
+        expect(res.body).toMatchObject({ code: 'MATCH_COMPLETED', details: { matchId: ids.match } });
+      }
+      expect(await standing(ids.home)).toMatchObject({ matchesPlayed: 1, totalPoints: 4 });
     });
 
     it('its status can no longer be changed directly', async () => {
