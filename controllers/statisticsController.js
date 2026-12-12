@@ -2,6 +2,56 @@
 const { query } = require('../config/database');
 const { missingReference, notFound } = require('../utils/errors');
 
+// KAN-44: a player's handicap history in a tournament, one entry per session they
+// bowled. handicapApplied is what their games in that session used (scores);
+// averageToDate and handicapAfter were recorded when the session's scores were
+// (player_session_handicaps, migration 040), so later tier or config edits don't
+// rewrite them.
+async function playerHandicapHistory(tournamentId, playerId) {
+  const tournamentResult = await query('SELECT schedule_type FROM tournaments WHERE id = $1', [tournamentId]);
+  if (tournamentResult.rows.length === 0) throw notFound('Tournament');
+  const isOpen = tournamentResult.rows[0].schedule_type === 'open';
+
+  const result = await query(
+    `SELECT ts.session_number, h.average_to_date, h.handicap_after,
+            SUM(s.score)            AS scratch_series,
+            COUNT(s.id)             AS games,
+            MAX(s.handicap_applied) AS handicap_applied
+     FROM player_session_handicaps h
+     JOIN tournament_sessions ts ON ts.id = h.session_id
+     JOIN scores s ON s.session_id = h.session_id AND s.player_id = h.player_id
+                  AND (s.match_id IS NULL) = $3
+     WHERE h.tournament_id = $1 AND h.player_id = $2
+     GROUP BY ts.session_number, h.average_to_date, h.handicap_after
+     ORDER BY ts.session_number`,
+    [tournamentId, playerId, isOpen]
+  );
+
+  return {
+    playerId,
+    tournamentId,
+    sessions: result.rows.map(r => ({
+      sessionNumber: r.session_number,
+      games: parseInt(r.games),
+      scratchSeries: parseInt(r.scratch_series),
+      handicapApplied: r.handicap_applied,
+      averageToDate: parseFloat(r.average_to_date),
+      handicapAfter: r.handicap_after,
+    })),
+  };
+}
+
+const getPlayerHandicapHistory = async (req, res, next) => {
+  try {
+    const { tournamentId, playerId } = req.params;
+    const playerResult = await query('SELECT id FROM players WHERE id = $1', [playerId]);
+    if (playerResult.rows.length === 0) throw notFound('Player');
+    res.json(await playerHandicapHistory(tournamentId, playerId));
+  } catch (error) {
+    next(error);
+  }
+};
+
 const getStandings = async (req, res, next) => {
   try {
     const tournamentResult = await query(
@@ -440,5 +490,7 @@ module.exports = {
   getTournamentPlayersStatistics,
   getTournamentTeamsStatistics,
   updatePlayerStatistics,
-  updateTeamStatistics
+  updateTeamStatistics,
+  playerHandicapHistory,
+  getPlayerHandicapHistory
 };

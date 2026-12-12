@@ -1,6 +1,7 @@
 // tests/handicap-evolution.test.js
 // Verifies handicap recalculation trigger across 5 sessions for a single player
-// in both an open-format and a paired-format tournament.
+// in both an open-format and a paired-format tournament, and the per-session
+// handicap history built from it (KAN-44).
 //
 // Handicap formula: GREATEST(0, FLOOR((hdcp_base - average) * hdcp_percentage))
 // Default: hdcp_base=220, hdcp_percentage=0.90
@@ -29,6 +30,26 @@ async function getPlayerStats(playerId, tournamentId) {
     [playerId, tournamentId]
   );
   return res.rows[0] || null;
+}
+
+// The history every session should have recorded, from SESSION_SCORES (KAN-44).
+// Each session applies the handicap the previous one produced; the first is scratch.
+function expectedHistory() {
+  let pins = 0, games = 0, previous = 0;
+  return SESSION_SCORES.map((scores, i) => {
+    pins += scores.reduce((a, b) => a + b, 0);
+    games += scores.length;
+    const entry = {
+      sessionNumber: i + 1,
+      games: scores.length,
+      scratchSeries: scores.reduce((a, b) => a + b, 0),
+      handicapApplied: previous,
+      averageToDate: Math.round((pins / games) * 100) / 100,
+      handicapAfter: expectedHandicap(pins, games),
+    };
+    previous = entry.handicapAfter;
+    return entry;
+  });
 }
 
 beforeAll(async () => {
@@ -120,6 +141,35 @@ describe('Handicap evolution — open format', () => {
       expect(stats.current_handicap).toBe(expected);
     });
   }
+
+  it('handicap history lists every session with the handicap before and after it', async () => {
+    const res = await request(app)
+      .get(`/api/statistics/players/${playerId}/handicap-history?tournamentId=${tournamentId}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ playerId, tournamentId, sessions: expectedHistory() });
+  });
+
+  it('the same history is at /api/me/statistics/handicap-history', async () => {
+    const res = await request(app)
+      .get(`/api/me/statistics/handicap-history?tournamentId=${tournamentId}`)
+      .set('X-Player-Id', playerId);
+
+    expect(res.status).toBe(200);
+    expect(res.body.sessions).toEqual(expectedHistory());
+  });
+
+  it('past sessions keep their recorded handicap when the rules change later', async () => {
+    await query(
+      `UPDATE tournaments SET config = jsonb_set(config, '{handicap,base_score}', '200') WHERE id = $1`,
+      [tournamentId]
+    );
+
+    const res = await request(app)
+      .get(`/api/statistics/players/${playerId}/handicap-history?tournamentId=${tournamentId}`);
+
+    expect(res.body.sessions).toEqual(expectedHistory());
+  });
 });
 
 // ── Paired Format ───────────────────────────────────────────────────────────────
@@ -236,6 +286,44 @@ describe('Handicap evolution — paired format', () => {
       prevHandicap = expected;
     });
   }
+
+  it('handicap history matches what each session applied and produced', async () => {
+    const res = await request(app)
+      .get(`/api/statistics/players/${playerId}/handicap-history?tournamentId=${tournamentId}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.sessions).toEqual(expectedHistory());
+  });
+
+  it('a player with no scores has an empty history', async () => {
+    const res = await request(app)
+      .get(`/api/statistics/players/${opponentPlayerId}/handicap-history?tournamentId=${tournamentId}`);
+    // The opponent bowled nothing in this fixture.
+    expect(res.status).toBe(200);
+    expect(res.body.sessions).toEqual([]);
+  });
+
+  it('rejects a missing tournamentId with 400 and unknown IDs with 404', async () => {
+    const unknown = '00000000-0000-0000-0000-000000000000';
+
+    const missing = await request(app).get(`/api/statistics/players/${playerId}/handicap-history`);
+    expect(missing.status).toBe(400);
+
+    const noPlayer = await request(app)
+      .get(`/api/statistics/players/${unknown}/handicap-history?tournamentId=${tournamentId}`);
+    expect(noPlayer.status).toBe(404);
+    expect(noPlayer.body.code).toBe('PLAYER_NOT_FOUND');
+
+    const noTournament = await request(app)
+      .get(`/api/statistics/players/${playerId}/handicap-history?tournamentId=${unknown}`);
+    expect(noTournament.status).toBe(404);
+    expect(noTournament.body.code).toBe('TOURNAMENT_NOT_FOUND');
+
+    const meMissing = await request(app)
+      .get('/api/me/statistics/handicap-history')
+      .set('X-Player-Id', playerId);
+    expect(meMissing.status).toBe(400);
+  });
 });
 
 // ── Cross-tournament isolation ──────────────────────────────────────────────────
