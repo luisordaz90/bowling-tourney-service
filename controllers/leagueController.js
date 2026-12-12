@@ -17,6 +17,13 @@ function leagueDefaults(defaultConfig, maxTeamsPerTournament) {
   return defaults;
 }
 
+// A league row as the API returns it, with the deprecated maxTeamsPerTournament read
+// from default_config now that its column is gone (KAN-78).
+const leagueResponse = row => toCamelCase({
+  ...row,
+  max_teams_per_tournament: row.default_config?.registration?.max_teams ?? null,
+});
+
 const createLeague = async (req, res, next) => {
   try {
     const { name, description, leagueType, maxTeamsPerTournament, defaultConfig } = req.body;
@@ -32,7 +39,7 @@ const createLeague = async (req, res, next) => {
       [name, description || null, leagueType || 'standard', JSON.stringify(leagueDefaults(defaultConfig, maxTeamsPerTournament))]
     );
 
-    res.status(201).json(toCamelCase(result.rows[0]));
+    res.status(201).json(leagueResponse(result.rows[0]));
   } catch (error) {
     if (error.code === '23505' && error.constraint === 'leagues_name_key') {
       return next(new ConflictError('League name already exists', 'LEAGUE_NAME_TAKEN'));
@@ -66,7 +73,7 @@ const getLeagues = async (req, res, next) => {
     queryText += ' ORDER BY name';
     
     const result = await query(queryText, queryParams);
-    res.json(toCamelCase(result.rows));
+    res.json(result.rows.map(leagueResponse));
   } catch (error) {
     next(error);
   }
@@ -80,7 +87,7 @@ const getLeagueById = async (req, res, next) => {
       throw notFound('League');
     }
     
-    res.json(toCamelCase(result.rows[0]));
+    res.json(leagueResponse(result.rows[0]));
   } catch (error) {
     next(error);
   }
@@ -148,7 +155,7 @@ const updateLeague = async (req, res, next) => {
       throw notFound('League');
     }
 
-    res.json(toCamelCase(result.rows[0]));
+    res.json(leagueResponse(result.rows[0]));
   } catch (error) {
     if (error.code === '23505' && error.constraint === 'leagues_name_key') {
       return next(new ConflictError('League name already exists', 'LEAGUE_NAME_TAKEN'));
