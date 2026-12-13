@@ -981,7 +981,8 @@ paths:
       summary: Edit a scheduled session's name, date or notes
       description: >
         Permission: superadmin, or admin of the session's tournament's league. Only a
-        `scheduled` session can be edited (409 `SESSION_NOT_SCHEDULED`).
+        `scheduled` session can be edited (409 `SESSION_NOT_SCHEDULED`). Changing
+        `sessionDate` reschedules the session: its scheduled matches move to the new date.
       requestBody:
         required: true
         content:
@@ -1302,6 +1303,44 @@ paths:
       responses:
         '200':
           description: The completed match
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MatchDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/matches/{matchId}/postpone:
+    parameters:
+      - $ref: '#/components/parameters/MatchIdPath'
+    put:
+      tags: [Matches]
+      summary: Postpone a match to a new date
+      description: >-
+        Permission: `match:update` (superadmin, or admin of the match's league).
+        Sets the match to `postponed` with its new `matchDate`; postponing it again moves
+        the date. Scores already entered are kept. A postponed match doesn't hold its
+        session open: the session completes once every match that isn't postponed or
+        cancelled is completed. On the new date its scores complete it as usual (the
+        first one moves it to `in_progress`), and standings count it from then on. To
+        move a whole session that hasn't started, change its `sessionDate` with
+        `PUT /api/sessions/{id}`. 409 `MATCH_COMPLETED` or `MATCH_CANCELLED` for a match
+        that can't be postponed; 409 `TOURNAMENT_CLOSED` when its tournament is completed
+        or cancelled.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [matchDate]
+              properties:
+                matchDate: { type: string, format: date, description: The date the match will be played }
+      responses:
+        '200':
+          description: The postponed match
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MatchDetail' }
