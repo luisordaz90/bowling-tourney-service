@@ -525,7 +525,14 @@ paths:
     post:
       tags: [Players]
       summary: Create a player and send an Auth0 invitation
-      description: 'Permission: `player:create` (superadmin, league_admin).'
+      description: >-
+        Permission: `player:create` (superadmin, league_admin). Creates the player's Auth0
+        user (with `app_metadata.player_id`), sends the invite (Auth0's password reset
+        email) and stores the player as `invited`. If the invite request fails the player
+        isn't stored (502 `INVITE_EMAIL_FAILED`); retrying reuses the Auth0 user and its
+        `player_id`. 409 `EMAIL_TAKEN` when a player has the email; `PLAYER_EXISTS` when the
+        Auth0 user's player already exists; `AUTH0_USER_EXISTS` when someone signed up with
+        the email on their own (their player is created when they log in).
       requestBody:
         required: true
         content:
@@ -541,6 +548,37 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+
+  /api/players/{id}/invite-link:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    post:
+      tags: [Players]
+      summary: Get a password-setup link for an invited player
+      description: >-
+        Permission: `player:create` (superadmin, league_admin). For when the invite email
+        doesn't arrive: a one-off Auth0 link to set the password of the invited player's
+        account, for the admin to share by any channel. No email is sent. The link expires
+        after `INVITE_LINK_TTL_SEC` (24 hours by default) and lands on the same account and
+        `player_id` as the email. 409 `PLAYER_NOT_INVITED` once the player has logged in;
+        502 `INVITE_LINK_FAILED` when Auth0 refuses.
+      responses:
+        '201':
+          description: The link
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, expiresAt]
+                properties:
+                  url: { type: string, format: uri }
+                  expiresAt: { type: string, format: date-time }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+        '502': { $ref: '#/components/responses/BadGateway' }
 
   /api/players/{id}:
     parameters:
@@ -2311,6 +2349,11 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     ServerError:
       description: Unexpected server error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    BadGateway:
+      description: An upstream service (Auth0) refused the request
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
