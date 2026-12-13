@@ -683,6 +683,32 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/ServerError' }
 
+  /api/me/matches:
+    get:
+      tags: [Me]
+      summary: My schedule, upcoming or past
+      description: >-
+        Across every roster I'm on. Paired tournaments list my teams' matches; open
+        tournaments list their sessions instead (`kind: session`, no opponent). `upcoming`
+        (the default): scheduled, in-progress and postponed matches, and scheduled or active
+        sessions, soonest first, only from rosters I'm still active on and tournaments that
+        aren't cancelled. `past`: completed and cancelled ones, most recent first. Items with
+        no date sort last. `result` is set once completed.
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [upcoming, past], default: upcoming } }
+        - { name: tournamentId, in: query, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/CursorParam'
+      responses:
+        '200':
+          description: My matches and sessions
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyScheduleItemPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
   /api/me/league-history:
     get:
       tags: [Me]
@@ -3417,6 +3443,36 @@ components:
               handicapApplied: { type: integer, nullable: true, description: Per-game handicap used in this session }
               averageToDate: { type: number, description: Average over this session and every earlier one }
               handicapAfter: { type: integer, description: Handicap after this session; what the next session uses }
+    MyScheduleItem:
+      type: object
+      required: [kind, id, tournamentId, tournamentName, sessionId, sessionNumber, date, status, team, opponent, result]
+      properties:
+        kind: { type: string, enum: [match, session], description: '`session` for open-format tournaments, which have no matches' }
+        id: { type: string, format: uuid, description: The match ID, or the session ID for `kind: session` }
+        tournamentId: { type: string, format: uuid }
+        tournamentName: { type: string }
+        sessionId: { type: string, format: uuid, nullable: true }
+        sessionNumber: { type: integer, nullable: true }
+        date: { type: string, format: date, nullable: true, description: 'The match date (after any postponement), else its session''s date' }
+        status: { type: string, description: 'Match status (`MatchStatus`) or session status' }
+        team: { $ref: '#/components/schemas/TeamRef' }
+        opponent: { allOf: [{ $ref: '#/components/schemas/TeamRef' }], nullable: true, description: '`null` for a session' }
+        result:
+          type: object
+          nullable: true
+          description: Set once completed
+          required: [outcome, points, opponentPoints, pins]
+          properties:
+            outcome: { type: string, enum: [won, lost, tied], nullable: true, description: '`null` for a session' }
+            points: { type: number, nullable: true }
+            opponentPoints: { type: number, nullable: true }
+            pins: { type: integer, nullable: true, description: My scratch pins in it; `null` if I didn't bowl }
+    MyScheduleItemPage:
+      type: object
+      required: [items, pagination]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/MyScheduleItem' } }
+        pagination: { $ref: '#/components/schemas/Pagination' }
     PlayerTournamentStats:
       type: object
       properties:
