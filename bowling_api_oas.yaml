@@ -400,6 +400,16 @@ paths:
         league, and every registered team's roster ready (at least `config.registration.rosterMin`
         active players and a captain); otherwise 409 `TOURNAMENT_NOT_READY` with every reason in
         `details.reasons`.
+
+        **Completing** requires every session completed or cancelled and every match played
+        (completed) or cancelled, including postponed ones, except in cancelled sessions;
+        otherwise 409 `TOURNAMENT_NOT_FINISHED` with every reason in `details.reasons`.
+        Completing freezes the final standings (`GET /api/standings` returns them from then on).
+
+        **Closed tournaments:** once completed or cancelled, the tournament's scores, matches,
+        sessions, registrations and rosters can't change: every such write gets 409
+        `TOURNAMENT_CLOSED`. That includes deleting a player who is on its roster. The
+        tournament itself can still be deleted.
       requestBody:
         required: true
         content:
@@ -1550,6 +1560,8 @@ paths:
         Shape depends on the tournament's `rankingMethod`:
         - `points`: team standings (`PointsStanding[]`)
         - `pins`: player standings by total pins with handicap (`PinsStanding[]`)
+
+        For a completed tournament, the final standings frozen when it completed.
       parameters:
         - $ref: '#/components/parameters/TournamentIdQuery'
       responses:
