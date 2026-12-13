@@ -1272,6 +1272,45 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
+  /api/matches/{matchId}/forfeit:
+    parameters:
+      - $ref: '#/components/parameters/MatchIdPath'
+    put:
+      tags: [Matches]
+      summary: Complete a match by forfeit
+      description: >-
+        Permission: `match:update` (superadmin, or admin of the match's league).
+        Completes the match for the team that showed up. It gets
+        `config.points.forfeitWin` points, not split into games and series, or a full
+        match (every game and the series) when that's unset; the forfeiting team gets
+        none. Both teams' statistics count the match as played, won or lost, with no
+        pins, and the team average leaves it out. Scores already entered stay on the
+        players' records but don't decide the match. The match counts as completed, so
+        its session can complete. Undo it with `POST /api/matches/{matchId}/reopen`.
+        400 `TEAM_NOT_IN_MATCH` when the team isn't one of the match's teams; 409
+        `MATCH_COMPLETED` or `MATCH_CANCELLED` for a match that can't be forfeited; 409
+        `TOURNAMENT_CLOSED` when its tournament is completed or cancelled.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [forfeitingTeamId]
+              properties:
+                forfeitingTeamId: { type: string, format: uuid, description: The team that didn't show up }
+      responses:
+        '200':
+          description: The completed match
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MatchDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
   /api/matches/{matchId}/player-scores:
     parameters:
       - $ref: '#/components/parameters/MatchIdPath'
@@ -2499,6 +2538,7 @@ components:
         perSeriesTie: { type: number, example: 0.5 }
         bonusCategories: { type: array, items: { type: string }, example: [attendance, uniform] }
         perBonus: { type: number, example: 1 }
+        forfeitWin: { type: number, description: 'Points for the team that showed up when the other forfeits; unset means a full match (every game and the series)' }
     TournamentConfig:
       type: object
       description: Tournament rule settings, grouped by area (KAN-77). Leagues hold a partial one as defaults.
@@ -3142,6 +3182,7 @@ components:
         homeTeamId: { type: string, format: uuid }
         awayTeamId: { type: string, format: uuid }
         winnerTeamId: { type: string, format: uuid, nullable: true }
+        forfeitedByTeamId: { type: string, format: uuid, nullable: true, description: 'Team that forfeited the match; null for a match decided by its scores' }
         sessionId: { type: string, format: uuid, nullable: true }
         sessionNumber: { type: integer, nullable: true }
         matchDate: { type: string, format: date, nullable: true }

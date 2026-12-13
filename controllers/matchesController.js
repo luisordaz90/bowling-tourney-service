@@ -2,7 +2,7 @@
 const { query, withTransaction } = require('../config/database');
 const { ConflictError, ValidationError, missingReference, notFound } = require('../utils/errors');
 const { toDateOnly } = require('../utils/dates');
-const { reverseMatchCompletion } = require('../utils/matchLifecycle');
+const { forfeitMatch: completeByForfeit, reverseMatchCompletion, tryTransitionSession } = require('../utils/matchLifecycle');
 
 const getMatchById = async (req, res, next) => {
   try {
@@ -135,7 +135,8 @@ const reopenMatch = async (req, res, next) => {
       const previous = await reverseMatchCompletion(client, match.id);
       // A match completed by hand has no points to reverse; reopen it all the same.
       await client.query(
-        `UPDATE matches SET status = 'in_progress', winner_team_id = NULL, updated_at = CURRENT_TIMESTAMP
+        `UPDATE matches SET status = 'in_progress', winner_team_id = NULL, forfeited_by_team_id = NULL,
+           updated_at = CURRENT_TIMESTAMP
          WHERE id = $1`,
         [match.id]
       );
@@ -156,6 +157,57 @@ const reopenMatch = async (req, res, next) => {
     });
 
     res.json(toReopening(reopening));
+  } catch (error) {
+    next(error);
+  }
+};
+
+// KAN-61: complete a match a team didn't show up for. The other team gets the forfeit
+// points (see forfeitMatch in utils/matchLifecycle.js) and the match counts as completed,
+// so its session can complete. Undone by reopening the match.
+const forfeitMatch = async (req, res, next) => {
+  try {
+    const { forfeitingTeamId } = req.body ?? {};
+    if (typeof forfeitingTeamId !== 'string' || !forfeitingTeamId) {
+      throw new ValidationError('forfeitingTeamId is required');
+    }
+
+    await withTransaction(async (client) => {
+      const matchResult = await client.query(
+        `SELECT m.id, m.status, m.session_id, m.home_team_id, m.away_team_id, t.status AS tournament_status
+         FROM matches m JOIN tournaments t ON t.id = m.tournament_id
+         WHERE m.id = $1
+         FOR UPDATE OF m`,
+        [req.params.matchId]
+      );
+      if (matchResult.rows.length === 0) {
+        throw notFound('Match');
+      }
+      const match = matchResult.rows[0];
+
+      if (['completed', 'cancelled'].includes(match.tournament_status)) {
+        throw new ConflictError(`A ${match.tournament_status} tournament's matches can't be forfeited`, 'TOURNAMENT_CLOSED');
+      }
+      if (match.status === 'completed') {
+        throw new ConflictError(
+          `The match is already completed; reopen it with POST /api/matches/${match.id}/reopen first`,
+          'MATCH_COMPLETED'
+        );
+      }
+      if (match.status === 'cancelled') {
+        throw new ConflictError('A cancelled match can\'t be forfeited', 'MATCH_CANCELLED');
+      }
+      if (![match.home_team_id, match.away_team_id].includes(forfeitingTeamId)) {
+        throw new ValidationError('forfeitingTeamId must be one of the match\'s teams', 'TEAM_NOT_IN_MATCH');
+      }
+
+      await completeByForfeit(client, match.id, forfeitingTeamId);
+      if (match.session_id) {
+        await tryTransitionSession(client, match.session_id);
+      }
+    });
+
+    return getMatchById(req, res, next);
   } catch (error) {
     next(error);
   }
@@ -335,6 +387,7 @@ module.exports = {
   getMatchById,
   updateMatchStatus,
   reopenMatch,
+  forfeitMatch,
   getPlayersMatchScore,
   addTeamScoreInMatch,
   getTeamsScoreInMatch,
