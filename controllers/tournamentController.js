@@ -10,7 +10,7 @@ const ENTRY_TYPES = ['team', 'solo'];
 const SCHEDULE_TYPES = ['paired', 'open'];
 const RANKING_METHODS = ['points', 'pins'];
 const { toDateOnly } = require('../utils/dates');
-const { toCamelCase } = require('../utils/helpers');
+const { toCamelCase, queryList } = require('../utils/helpers');
 
 // Settings sent the pre-KAN-77 way: top-level fields and a snake_case scoringConfig.
 // Still accepted (deprecated); mapped into the config shape.
@@ -102,7 +102,15 @@ const createTournament = async (req, res, next) => {
 // the tournament's league and how they play in it (KAN-19, utils/scope.js).
 const getAllTournaments = async (req, res, next) => {
   try {
-    const { leagueId } = req.query;
+    // Filters (KAN-20): leagueId and status take several values (repeat or comma-separate).
+    const leagueIds = queryList(req.query.leagueId);
+    const statuses = queryList(req.query.status);
+    if (statuses.some(st => !TRANSITIONS[st])) {
+      throw new ValidationError(`status must be one or more of ${Object.keys(TRANSITIONS).join(', ')}`);
+    }
+    const year = req.query.year === undefined ? undefined : Number(req.query.year);
+    if (year !== undefined && !Number.isInteger(year)) throw new ValidationError('year must be an integer');
+    const { season } = req.query;
     const scopes = parseScope(req.query.scope);
 
     const params = [];
@@ -114,9 +122,21 @@ const getAllTournaments = async (req, res, next) => {
               ${managed} AS managed, mp.*
        FROM tournaments tour ${participation}
        WHERE 1=1`;
-    if (leagueId) {
-      params.push(leagueId);
-      sql += ` AND tour.league_id = $${params.length}`;
+    if (leagueIds.length) {
+      params.push(leagueIds);
+      sql += ` AND tour.league_id = ANY($${params.length}::uuid[])`;
+    }
+    if (statuses.length) {
+      params.push(statuses);
+      sql += ` AND tour.status = ANY($${params.length})`;
+    }
+    if (year !== undefined) {
+      params.push(year);
+      sql += ` AND tour.year = $${params.length}`;
+    }
+    if (season !== undefined) {
+      params.push(season);
+      sql += ` AND tour.season = $${params.length}`;
     }
     const inScope = scopeCondition(scopes, managed);
     if (inScope) sql += ` AND ${inScope}`;
