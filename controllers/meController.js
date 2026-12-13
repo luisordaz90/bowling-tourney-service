@@ -3,7 +3,7 @@
 // With JWT auth off (tests, SKIP_AUTH=true), the X-Player-Id header stands in for it.
 const { query } = require('../config/database');
 const { UnauthorizedError, ValidationError, notFound } = require('../utils/errors');
-const { playerHandicapHistory } = require('./statisticsController');
+const { playerHandicapHistory, playerHistory } = require('./statisticsController');
 const { toCamelCase } = require('../utils/helpers');
 const { currentPlayerId: resolvePlayerId } = require('../utils/authMode');
 
@@ -172,6 +172,17 @@ const getMyHandicapHistory = async (req, res, next) => {
   }
 };
 
+// KAN-66: my record in every tournament I've been on a roster for (see playerHistory).
+const getMyHistory = async (req, res, next) => {
+  try {
+    const playerId = resolvePlayerId(req);
+    if (!playerId) throw new UnauthorizedError('Player identity required');
+    res.json(await playerHistory(playerId, req.query));
+  } catch (error) {
+    next(error);
+  }
+};
+
 const getMyLeagueHistory = async (req, res, next) => {
   try {
     const playerId = resolvePlayerId(req);
@@ -211,5 +222,6 @@ module.exports = {
   getMyDashboard,
   getMyStatistics,
   getMyHandicapHistory,
+  getMyHistory,
   getMyLeagueHistory,
 };
