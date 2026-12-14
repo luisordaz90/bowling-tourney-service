@@ -1,6 +1,7 @@
 // controllers/statisticsController.js
 const { query } = require('../config/database');
 const { missingReference, notFound } = require('../utils/errors');
+const { parsePage, pageOf } = require('../utils/pagination');
 
 // KAN-44: a player's handicap history in a tournament, one entry per session they
 // bowled. handicapApplied is what their games in that session used (scores);
@@ -52,78 +53,201 @@ const getPlayerHandicapHistory = async (req, res, next) => {
   }
 };
 
+// KAN-66: a player's record in every tournament they were on a roster for, newest
+// first: team, tier, games, average, handicap and, once the tournament is completed,
+// final placement (from its frozen standings, KAN-50). The team is the one they bowled
+// most games for, or their roster team if they didn't bowl. Paged by start date.
+async function playerHistory(playerId, queryParams) {
+  const { limit, after } = parsePage(queryParams);
+  const params = [playerId];
+  let keyset = '';
+  if (after) {
+    params.push(after[0], after[1]);
+    keyset = `AND (t.start_date, t.id) < ($2::date, $3::uuid)`;
+  }
+  params.push(limit + 1);
+
+  const result = await query(
+    `WITH bowled AS (
+       SELECT tournament_id, team_id, COUNT(*) AS games, SUM(score) AS pins
+       FROM scores WHERE player_id = $1
+       GROUP BY tournament_id, team_id
+     ),
+     entry AS (
+       SELECT DISTINCT ON (m.tournament_id) m.tournament_id, m.team_id
+       FROM player_memberships m
+       LEFT JOIN bowled b ON b.tournament_id = m.tournament_id AND b.team_id = m.team_id
+       WHERE m.player_id = $1
+       ORDER BY m.tournament_id, COALESCE(b.games, 0) DESC, m.is_active DESC
+     )
+     SELECT t.id AS tournament_id, t.name AS tournament_name, t.status, t.ranking_method,
+            t.season, t.year, t.start_date::text AS start_date,
+            l.id AS league_id, l.name AS league_name,
+            e.team_id, tm.name AS team_name, tp.category,
+            COALESCE(totals.games, 0) AS games, totals.pins,
+            hdcp.current_handicap, placement.rank AS placement
+     FROM entry e
+     JOIN tournaments t ON t.id = e.tournament_id
+     JOIN leagues l ON l.id = t.league_id
+     JOIN teams tm ON tm.id = e.team_id
+     LEFT JOIN tournament_players tp ON tp.tournament_id = t.id AND tp.player_id = $1
+     LEFT JOIN LATERAL (
+       SELECT SUM(games) AS games, SUM(pins) AS pins FROM bowled WHERE tournament_id = t.id
+     ) totals ON true
+     LEFT JOIN LATERAL (
+       SELECT current_handicap FROM player_statistics
+       WHERE player_id = $1 AND tournament_id = t.id
+       ORDER BY last_updated DESC LIMIT 1
+     ) hdcp ON true
+     LEFT JOIN tournament_final_standings fs ON fs.tournament_id = t.id AND t.status = 'completed'
+     LEFT JOIN LATERAL (
+       SELECT MIN((s->>'rank')::int) AS rank
+       FROM jsonb_array_elements(fs.standings) s
+       WHERE (fs.ranking_method = 'pins' AND s->>'playerId' = $1::text)
+          OR (fs.ranking_method = 'points' AND s->>'teamId' = e.team_id::text)
+     ) placement ON true
+     WHERE true ${keyset}
+     ORDER BY t.start_date DESC, t.id DESC
+     LIMIT $${params.length}`,
+    params
+  );
+
+  const page = pageOf(result.rows, limit, row => [row.start_date, row.tournament_id]);
+  return {
+    ...page,
+    items: page.items.map(r => {
+      const games = parseInt(r.games);
+      return {
+        tournamentId: r.tournament_id,
+        tournamentName: r.tournament_name,
+        leagueId: r.league_id,
+        leagueName: r.league_name,
+        season: r.season,
+        year: r.year,
+        startDate: r.start_date,
+        status: r.status,
+        rankingMethod: r.ranking_method,
+        teamId: r.team_id,
+        teamName: r.team_name,
+        category: r.category,
+        gamesPlayed: games,
+        average: games > 0 ? Math.round((parseInt(r.pins) / games) * 100) / 100 : null,
+        handicap: r.current_handicap,
+        placement: r.placement,
+      };
+    }),
+  };
+}
+
+const getPlayerHistory = async (req, res, next) => {
+  try {
+    const playerResult = await query('SELECT id FROM players WHERE id = $1', [req.params.playerId]);
+    if (playerResult.rows.length === 0) throw notFound('Player');
+    res.json(await playerHistory(req.params.playerId, req.query));
+  } catch (error) {
+    next(error);
+  }
+};
+
+// A tournament's standings, by its ranking method: players by pins (open format) or
+// teams by points. `db` is the pool or a transaction client.
+async function buildStandings(db, tournamentId, rankingMethod) {
+  // pins-based standings: aggregate scores (open format) by player, rank by total pins with hdcp
+  if (rankingMethod === 'pins') {
+    const result = await db.query(
+      `SELECT
+         p.id                                                        AS player_id,
+         p.name                                                      AS player_name,
+         s.team_id,
+         t.name                                                      AS team_name,
+         COUNT(DISTINCT s.session_id)                                AS sessions_played,
+         SUM(s.pins_with_hdcp)                                       AS total_pins,
+         ROUND(SUM(s.score)::DECIMAL / COUNT(*), 2)                  AS tournament_average,
+         RANK() OVER (ORDER BY SUM(s.pins_with_hdcp) DESC)           AS current_rank
+       FROM   scores s
+       JOIN   players p ON s.player_id = p.id
+       LEFT JOIN teams t ON s.team_id  = t.id
+       WHERE  s.tournament_id = $1
+         AND  s.match_id IS NULL
+       GROUP BY p.id, p.name, s.team_id, t.name
+       ORDER BY current_rank`,
+      [tournamentId]
+    );
+
+    return result.rows.map(row => ({
+      playerId: row.player_id,
+      playerName: row.player_name,
+      teamId: row.team_id,
+      teamName: row.team_name,
+      sessionsPlayed: parseInt(row.sessions_played),
+      totalPins: parseInt(row.total_pins),
+      tournamentAverage: parseFloat(row.tournament_average),
+      rank: parseInt(row.current_rank)
+    }));
+  }
+
+  // points-based standings: use existing tournament_standings view
+  const result = await db.query(
+    `SELECT * FROM tournament_standings
+     WHERE tournament_id = $1
+     ORDER BY current_rank`,
+    [tournamentId]
+  );
+
+  return result.rows.map(row => ({
+    teamId: row.team_id,
+    teamName: row.team_name,
+    captainName: row.captain_name,
+    totalScore: parseInt(row.total_score),
+    gamesPlayed: parseInt(row.matches_played) * 3,
+    averageScore: parseFloat(row.team_average),
+    matchesPlayed: parseInt(row.matches_played),
+    matchesWon: parseInt(row.matches_won),
+    matchesLost: parseInt(row.matches_lost),
+    winPercentage: parseFloat(row.win_percentage),
+    totalPoints: parseInt(row.total_points),
+    pointsPercentage: parseFloat(row.points_percentage),
+    maxPossiblePoints: parseInt(row.matches_played) * 4,
+    seedNumber: row.seed_number,
+    status: row.status,
+    rank: parseInt(row.current_rank)
+  }));
+}
+
+// KAN-50: stores a tournament's standings as final. Called in the transaction that
+// completes it; the standings endpoint returns them from then on.
+async function freezeStandings(client, tournamentId) {
+  const tournament = await client.query('SELECT ranking_method FROM tournaments WHERE id = $1', [tournamentId]);
+  const rankingMethod = tournament.rows[0].ranking_method;
+  const standings = await buildStandings(client, tournamentId, rankingMethod);
+  await client.query(
+    `INSERT INTO tournament_final_standings (tournament_id, ranking_method, standings)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (tournament_id) DO NOTHING`,
+    [tournamentId, rankingMethod, JSON.stringify(standings)]
+  );
+}
+
 const getStandings = async (req, res, next) => {
   try {
     const tournamentResult = await query(
-      'SELECT id, ranking_method FROM tournaments WHERE id = $1',
+      'SELECT id, ranking_method, status FROM tournaments WHERE id = $1',
       [req.params.tournamentId]
     );
     if (tournamentResult.rows.length === 0) {
       throw notFound('Tournament');
     }
 
-    const { ranking_method } = tournamentResult.rows[0];
+    const { ranking_method, status } = tournamentResult.rows[0];
 
-    // pins-based standings: aggregate scores (open format) by player, rank by total pins with hdcp
-    if (ranking_method === 'pins') {
-      const result = await query(
-        `SELECT
-           p.id                                                        AS player_id,
-           p.name                                                      AS player_name,
-           s.team_id,
-           t.name                                                      AS team_name,
-           COUNT(DISTINCT s.session_id)                                AS sessions_played,
-           SUM(s.pins_with_hdcp)                                       AS total_pins,
-           ROUND(SUM(s.score)::DECIMAL / COUNT(*), 2)                  AS tournament_average,
-           RANK() OVER (ORDER BY SUM(s.pins_with_hdcp) DESC)           AS current_rank
-         FROM   scores s
-         JOIN   players p ON s.player_id = p.id
-         LEFT JOIN teams t ON s.team_id  = t.id
-         WHERE  s.tournament_id = $1
-           AND  s.match_id IS NULL
-         GROUP BY p.id, p.name, s.team_id, t.name
-         ORDER BY current_rank`,
-        [req.params.tournamentId]
-      );
-
-      return res.json(result.rows.map(row => ({
-        playerId: row.player_id,
-        playerName: row.player_name,
-        teamId: row.team_id,
-        teamName: row.team_name,
-        sessionsPlayed: parseInt(row.sessions_played),
-        totalPins: parseInt(row.total_pins),
-        tournamentAverage: parseFloat(row.tournament_average),
-        rank: parseInt(row.current_rank)
-      })));
+    // A completed tournament's standings are the ones frozen at completion (KAN-50).
+    // Tournaments completed before migration 046 have none and stay live.
+    if (status === 'completed') {
+      const frozen = await query('SELECT standings FROM tournament_final_standings WHERE tournament_id = $1', [req.params.tournamentId]);
+      if (frozen.rows.length > 0) return res.json(frozen.rows[0].standings);
     }
 
-    // points-based standings: use existing tournament_standings view
-    const result = await query(
-      `SELECT * FROM tournament_standings
-       WHERE tournament_id = $1
-       ORDER BY current_rank`,
-      [req.params.tournamentId]
-    );
-
-    return res.json(result.rows.map(row => ({
-      teamId: row.team_id,
-      teamName: row.team_name,
-      captainName: row.captain_name,
-      totalScore: parseInt(row.total_score),
-      gamesPlayed: parseInt(row.matches_played) * 3,
-      averageScore: parseFloat(row.team_average),
-      matchesPlayed: parseInt(row.matches_played),
-      matchesWon: parseInt(row.matches_won),
-      matchesLost: parseInt(row.matches_lost),
-      winPercentage: parseFloat(row.win_percentage),
-      totalPoints: parseInt(row.total_points),
-      pointsPercentage: parseFloat(row.points_percentage),
-      maxPossiblePoints: parseInt(row.matches_played) * 4,
-      seedNumber: row.seed_number,
-      status: row.status,
-      rank: parseInt(row.current_rank)
-    })));
+    res.json(await buildStandings({ query }, req.params.tournamentId, ranking_method));
   } catch (error) {
     next(error);
   }
@@ -492,5 +616,8 @@ module.exports = {
   updatePlayerStatistics,
   updateTeamStatistics,
   playerHandicapHistory,
-  getPlayerHandicapHistory
+  getPlayerHandicapHistory,
+  playerHistory,
+  getPlayerHistory,
+  freezeStandings
 };

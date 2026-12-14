@@ -2,6 +2,7 @@
 // Tournament CRUD operations only.
 const { query, withTransaction } = require('../config/database');
 const { parseScope, participationJoin, managedExpr, scopeCondition, withScopeFields } = require('../utils/scope');
+const { freezeStandings } = require('./statisticsController');
 const { ConflictError, ValidationError, missingReference, notFound } = require('../utils/errors');
 const { SOLO, fromApi, deepMerge, resolve, assertValid } = require('../config/tournamentConfig');
 const { rosterReadiness } = require('../utils/registrationRules');
@@ -195,6 +196,37 @@ async function activationProblems(tournament) {
   return problems;
 }
 
+// Reasons an active tournament can't be completed yet; empty when it can (KAN-50).
+// Postponed matches don't hold a session open (KAN-59), so they're checked here too.
+async function completionProblems(tournament) {
+  const [sessions, matches] = await Promise.all([
+    query(
+      `SELECT session_number FROM tournament_sessions
+       WHERE tournament_id = $1 AND status NOT IN ('completed', 'cancelled')
+       ORDER BY session_number`,
+      [tournament.id]
+    ),
+    query(
+      `SELECT COUNT(*)::int AS n FROM matches m
+       LEFT JOIN tournament_sessions s ON s.id = m.session_id
+       WHERE m.tournament_id = $1 AND m.status IN ('scheduled', 'in_progress', 'postponed')
+         AND (s.status IS NULL OR s.status <> 'cancelled')`,
+      [tournament.id]
+    ),
+  ]);
+  const problems = [];
+  if (sessions.rows.length > 0) {
+    const numbers = sessions.rows.map(r => r.session_number);
+    problems.push(numbers.length > 1
+      ? `sessions ${numbers.join(', ')} aren't completed or cancelled`
+      : `session ${numbers[0]} isn't completed or cancelled`);
+  }
+  if (matches.rows[0].n > 0) {
+    problems.push(`${matches.rows[0].n} match${matches.rows[0].n > 1 ? 'es aren\'t' : ' isn\'t'} played or cancelled`);
+  }
+  return problems;
+}
+
 // Throws 409 unless the tournament may move from its current status to `to`.
 async function assertTransition(tournament, to) {
   if (to === tournament.status) return;
@@ -208,6 +240,12 @@ async function assertTransition(tournament, to) {
     const reasons = await activationProblems(tournament);
     if (reasons.length > 0) {
       throw new ConflictError(`Tournament can't be activated: ${reasons.join('; ')}`, 'TOURNAMENT_NOT_READY', { reasons });
+    }
+  }
+  if (to === 'completed') {
+    const reasons = await completionProblems(tournament);
+    if (reasons.length > 0) {
+      throw new ConflictError(`Tournament can't be completed: ${reasons.join('; ')}`, 'TOURNAMENT_NOT_FINISHED', { reasons });
     }
   }
 }
@@ -338,10 +376,16 @@ const updateTournament = async (req, res, next) => {
     updateFields.push(`updated_at = CURRENT_TIMESTAMP`);
     updateValues.push(req.params.id);
 
-    const result = await query(
-      `UPDATE tournaments SET ${updateFields.join(', ')} WHERE id = $${paramCounter} RETURNING *`,
-      updateValues
-    );
+    // Completing it freezes its final standings in the same transaction (KAN-50).
+    const completes = status === 'completed' && current.status !== 'completed';
+    const result = await withTransaction(async (client) => {
+      const updated = await client.query(
+        `UPDATE tournaments SET ${updateFields.join(', ')} WHERE id = $${paramCounter} RETURNING *`,
+        updateValues
+      );
+      if (completes && updated.rows.length > 0) await freezeStandings(client, current.id);
+      return updated;
+    });
 
     if (result.rows.length === 0) {
       throw notFound('Tournament');

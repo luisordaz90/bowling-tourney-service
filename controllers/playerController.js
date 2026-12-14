@@ -1,7 +1,7 @@
 // controllers/playerController.js
 const { randomUUID } = require('crypto');
 const { query, withTransaction } = require('../config/database');
-const { ConflictError, ValidationError, notFound } = require('../utils/errors');
+const { AppError, ConflictError, ValidationError, notFound } = require('../utils/errors');
 const { toCamelCase } = require('../utils/helpers');
 const management = require('../config/auth0-management');
 
@@ -22,34 +22,50 @@ const createPlayer = async (req, res, next) => {
       throw new ValidationError('Invalid email format');
     }
 
-    const playerId = randomUUID();
+    // KAN-68: idempotent against Auth0. An Auth0 user left behind by a failed insert is
+    // reused (same player_id), so a retry succeeds; anything else that already exists
+    // is a conflict, before any Auth0 user is created.
+    const existing = await query('SELECT id FROM players WHERE email = $1', [email]);
+    if (existing.rows.length > 0) {
+      throw new ConflictError('Email already exists', 'EMAIL_TAKEN');
+    }
 
-    // Step 1: Create Auth0 user with player_id in app_metadata
-    const auth0User = await management.users.create({
-      connection: process.env.AUTH0_DB_CONNECTION || 'Username-Password-Authentication',
-      email,
-      name,
-      password: randomUUID() + 'Aa1!', // random throwaway, meets complexity reqs
-      email_verified: true,
-      verify_email: false,
-      app_metadata: { player_id: playerId },
-    });
+    const found = (await management.usersByEmail.getByEmail({ email })).data
+      .find(user => user.identities?.some(identity => identity.connection === management.connection()));
 
-    const auth0UserId = auth0User.data.user_id;
-
-    // Step 2: Trigger password reset email (acts as invitation)
-    const auth0Domain = process.env.AUTH0_DOMAIN;
-    await fetch(`https://${auth0Domain}/dbconnections/change_password`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        client_id: process.env.AUTH0_CLIENT_ID,
+    let playerId;
+    let auth0UserId;
+    if (found) {
+      playerId = found.app_metadata?.player_id;
+      if (!playerId) {
+        // They signed up on their own; the login Action gives them a player_id.
+        throw new ConflictError('An account with this email already exists; the player record is created when they log in', 'AUTH0_USER_EXISTS');
+      }
+      const row = await query('SELECT id FROM players WHERE id = $1', [playerId]);
+      if (row.rows.length > 0) {
+        throw new ConflictError('Player already exists', 'PLAYER_EXISTS');
+      }
+      auth0UserId = found.user_id;
+    } else {
+      playerId = randomUUID();
+      // Create the Auth0 user with player_id in app_metadata
+      const auth0User = await management.users.create({
+        connection: management.connection(),
         email,
-        connection: process.env.AUTH0_DB_CONNECTION || 'Username-Password-Authentication',
-      }),
-    });
+        name,
+        password: randomUUID() + 'Aa1!', // random throwaway, meets complexity reqs
+        email_verified: true,
+        verify_email: false,
+        app_metadata: { player_id: playerId },
+      });
+      auth0UserId = auth0User.data.user_id;
+    }
 
-    // Step 3: Insert player record with invited status
+    // Password reset email (acts as the invitation); fails the request when Auth0
+    // rejects it, before any player row exists.
+    await management.sendInviteEmail(email);
+
+    // Insert the player record with invited status
     const result = await query(
       `INSERT INTO players (id, name, email, phone, status, auth0_user_id)
        VALUES ($1, $2, $3, $4, 'invited', $5)
@@ -65,6 +81,39 @@ const createPlayer = async (req, res, next) => {
       }
     }
 
+    next(error);
+  }
+};
+
+// POST /players/:id/invite-link (KAN-68): when the invite email doesn't arrive, a
+// one-off password-setup link for an invited player that the admin shares by any
+// channel. No email is sent. It sets the password of the same Auth0 user, so the
+// player lands on the same player_id.
+const inviteLinkTtl = () => parseInt(process.env.INVITE_LINK_TTL_SEC || '86400');
+
+const createInviteLink = async (req, res, next) => {
+  try {
+    const result = await query('SELECT id, status, auth0_user_id FROM players WHERE id = $1', [req.params.id]);
+    if (result.rows.length === 0) throw notFound('Player');
+    const player = result.rows[0];
+    if (player.status !== 'invited' || !player.auth0_user_id) {
+      throw new ConflictError('Only an invited player can get an invite link', 'PLAYER_NOT_INVITED');
+    }
+
+    const ttl = inviteLinkTtl();
+    let ticket;
+    try {
+      ticket = (await management.tickets.changePassword({
+        user_id: player.auth0_user_id,
+        ttl_sec: ttl,
+        ...(process.env.AUTH0_INVITE_RESULT_URL && { result_url: process.env.AUTH0_INVITE_RESULT_URL }),
+      })).data.ticket;
+    } catch (err) {
+      throw new AppError(502, 'INVITE_LINK_FAILED', 'Auth0 could not create the invite link', { message: err.message });
+    }
+
+    res.status(201).json({ url: ticket, expiresAt: new Date(Date.now() + ttl * 1000).toISOString() });
+  } catch (error) {
     next(error);
   }
 };
@@ -380,6 +429,7 @@ const getPlayerStatistics = async (req, res, next) => {
 
 module.exports = {
   createPlayer,
+  createInviteLink,
   getPlayers,
   getPlayerById,
   updatePlayer,
