@@ -693,6 +693,24 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/ServerError' }
 
+  /api/me/history:
+    get:
+      tags: [Me]
+      summary: My record in every tournament I've played
+      description: Same as `GET /api/statistics/players/{playerId}/history` for the authenticated player.
+      parameters:
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/CursorParam'
+      responses:
+        '200':
+          description: One entry per tournament, newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlayerHistoryPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
   /api/me/league-history:
     get:
       tags: [Me]
@@ -1675,6 +1693,32 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PlayerHandicapHistory' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/statistics/players/{playerId}/history:
+    parameters:
+      - $ref: '#/components/parameters/PlayerIdPath'
+    get:
+      tags: [Standings & Statistics]
+      summary: A player's record across tournaments and seasons
+      description: >-
+        One entry per tournament the player has been on a roster for, newest first (by
+        start date): team, tier, games, average and handicap, so editions can be compared.
+        The team is the one they bowled most games for, or their roster team if they
+        didn't bowl. `placement` is their final rank (their team's in a points tournament,
+        their own by pins) once the tournament is completed, from the standings frozen at
+        completion; `null` before then. `handicap` is final once the tournament is completed.
+      parameters:
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/CursorParam'
+      responses:
+        '200':
+          description: One entry per tournament, newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlayerHistoryPage' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/ServerError' }
@@ -3509,6 +3553,33 @@ components:
               handicapApplied: { type: integer, nullable: true, description: Per-game handicap used in this session }
               averageToDate: { type: number, description: Average over this session and every earlier one }
               handicapAfter: { type: integer, description: Handicap after this session; what the next session uses }
+    PlayerHistoryEntry:
+      type: object
+      required: [tournamentId, tournamentName, leagueId, leagueName, season, year, startDate, status, rankingMethod,
+                 teamId, teamName, category, gamesPlayed, average, handicap, placement]
+      properties:
+        tournamentId: { type: string, format: uuid }
+        tournamentName: { type: string }
+        leagueId: { type: string, format: uuid }
+        leagueName: { type: string }
+        season: { type: string, nullable: true }
+        year: { type: integer, nullable: true }
+        startDate: { type: string, format: date }
+        status: { $ref: '#/components/schemas/TournamentStatus' }
+        rankingMethod: { type: string, enum: [points, pins] }
+        teamId: { type: string, format: uuid }
+        teamName: { type: string }
+        category: { type: string, nullable: true, description: The player's tier in this tournament }
+        gamesPlayed: { type: integer }
+        average: { type: number, nullable: true, description: Scratch average; null when no games were bowled }
+        handicap: { type: integer, nullable: true, description: Current handicap; final once the tournament is completed }
+        placement: { type: integer, nullable: true, description: Final rank once the tournament is completed; null before }
+    PlayerHistoryPage:
+      type: object
+      required: [items, pagination]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/PlayerHistoryEntry' } }
+        pagination: { $ref: '#/components/schemas/Pagination' }
     PlayerTournamentStats:
       type: object
       properties:

@@ -29,6 +29,8 @@ module.exports = {
     req.params = { ...req.params, tournamentId };
     return statisticsController.getPlayerHandicapHistory(req, res, next);
   },
+  // Across tournaments (KAN-66): no tournamentId.
+  getPlayerHistory: statisticsController.getPlayerHistory,
   getAllPlayerStats: (req, res, next) => {
     const tournamentId = req.query?.tournamentId;
     if (!tournamentId) throw new ValidationError('tournamentId is required');
