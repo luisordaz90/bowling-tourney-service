@@ -118,9 +118,33 @@ const createInviteLink = async (req, res, next) => {
   }
 };
 
+// Filters (KAN-20): tournamentId and teamId (on that roster, active; both together
+// narrow to one tournament's team), status, and q (name contains, case-insensitive).
 const getPlayers = async (req, res, next) => {
   try {
-    const result = await query('SELECT * FROM players ORDER BY name');
+    const { tournamentId, teamId, status, q } = req.query;
+    const params = [];
+    const where = [];
+    if (tournamentId || teamId) {
+      const conditions = [];
+      if (tournamentId) { params.push(tournamentId); conditions.push(`m.tournament_id = $${params.length}::uuid`); }
+      if (teamId) { params.push(teamId); conditions.push(`m.team_id = $${params.length}::uuid`); }
+      where.push(`EXISTS (SELECT 1 FROM player_memberships m
+                          WHERE m.player_id = p.id AND m.is_active AND ${conditions.join(' AND ')})`);
+    }
+    if (status) {
+      params.push(status);
+      where.push(`p.status = $${params.length}`);
+    }
+    if (q !== undefined && typeof q !== 'string') throw new ValidationError('q must be a single value');
+    if (q) {
+      params.push(`%${q.replace(/[\\%_]/g, '\\$&')}%`);
+      where.push(`p.name ILIKE $${params.length}`);
+    }
+    const result = await query(
+      `SELECT p.* FROM players p ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY p.name`,
+      params
+    );
     res.json((result.rows));
   } catch (error) {
     next(error);

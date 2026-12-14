@@ -176,7 +176,14 @@ const toCamelCase = (obj) => {
   
 };
 
+// A list query parameter: ?x=a&x=b or ?x=a,b → ['a', 'b']; absent → [].
+function queryList(value) {
+  if (value === undefined) return [];
+  return [...new Set([].concat(value).flatMap(v => String(v).split(',')).map(v => v.trim()).filter(Boolean))];
+}
+
 module.exports = {
+  queryList,
   generateRoundRobinSchedule,
   validateRoundRobinSchedule,
   findById,

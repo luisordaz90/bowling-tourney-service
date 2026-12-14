@@ -1,6 +1,9 @@
 // controllers/teamController.js
 const { query, withTransaction } = require('../config/database');
 const { ConflictError, ValidationError, notFound } = require('../utils/errors');
+const { parseScope } = require('../utils/scope');
+
+const TEAM_STATUSES = ['active', 'inactive', 'suspended'];
 
 const createTeam = async (req, res, next) => {
   try {
@@ -36,6 +39,9 @@ const createTeam = async (req, res, next) => {
   }
 };
 
+// Filters (KAN-20): scope (managed: registered in a league I run, every team for a
+// superadmin; playing: I'm on its roster), tournamentId and leagueId (registered,
+// not withdrawn), status, and q (name contains, case-insensitive).
 const getTeams = async (req, res, next) => {
   try {
     // Solo teams (individual entrants, KAN-75) are hidden unless asked for
@@ -43,9 +49,53 @@ const getTeams = async (req, res, next) => {
     if (!['standard', 'solo', 'all'].includes(type)) {
       throw new ValidationError('type must be one of standard, solo, all');
     }
-    const result = type === 'all'
-      ? await query('SELECT * FROM teams ORDER BY name')
-      : await query('SELECT * FROM teams WHERE team_type = $1 ORDER BY name', [type]);
+    const { tournamentId, leagueId, status, q } = req.query;
+    if (status !== undefined && !TEAM_STATUSES.includes(status)) {
+      throw new ValidationError(`status must be one of ${TEAM_STATUSES.join(', ')}`);
+    }
+    const scopes = parseScope(req.query.scope);
+
+    const params = [];
+    const where = [];
+    if (type !== 'all') {
+      params.push(type);
+      where.push(`tm.team_type = $${params.length}`);
+    }
+    if (tournamentId || leagueId) {
+      const conditions = [];
+      if (tournamentId) { params.push(tournamentId); conditions.push(`tt.tournament_id = $${params.length}::uuid`); }
+      if (leagueId) { params.push(leagueId); conditions.push(`t.league_id = $${params.length}::uuid`); }
+      where.push(`EXISTS (SELECT 1 FROM tournament_teams tt JOIN tournaments t ON t.id = tt.tournament_id
+                          WHERE tt.team_id = tm.id AND tt.status <> 'withdrawn' AND ${conditions.join(' AND ')})`);
+    }
+    if (status) {
+      params.push(status);
+      where.push(`tm.status = $${params.length}`);
+    }
+    if (q !== undefined && typeof q !== 'string') throw new ValidationError('q must be a single value');
+    if (q) {
+      params.push(`%${q.replace(/[\\%_]/g, '\\$&')}%`);
+      where.push(`tm.name ILIKE $${params.length}`);
+    }
+    if (scopes.length) {
+      const inScope = [];
+      if (scopes.includes('managed')) {
+        params.push(!!req.access?.superadmin, req.access?.adminOfLeagues ?? []);
+        inScope.push(`$${params.length - 1}::boolean OR EXISTS (
+          SELECT 1 FROM tournament_teams tt JOIN tournaments t ON t.id = tt.tournament_id
+          WHERE tt.team_id = tm.id AND t.league_id = ANY($${params.length}::uuid[]))`);
+      }
+      if (scopes.includes('playing')) {
+        params.push(req.access?.playerId ?? null);
+        inScope.push(`EXISTS (SELECT 1 FROM player_memberships m WHERE m.team_id = tm.id AND m.player_id = $${params.length}::uuid)`);
+      }
+      where.push(`(${inScope.join(' OR ')})`);
+    }
+
+    const result = await query(
+      `SELECT tm.* FROM teams tm ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY tm.name`,
+      params
+    );
     res.json(result.rows);
   } catch (error) {
     next(error);
@@ -125,7 +175,7 @@ const updateTeam = async (req, res, next) => {
     }
 
     // Validate status if provided
-    if (status && !['active', 'inactive', 'suspended'].includes(status)) {
+    if (status && !TEAM_STATUSES.includes(status)) {
       throw new ValidationError('Invalid team status');
     }
 

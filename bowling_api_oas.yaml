@@ -350,7 +350,18 @@ paths:
       parameters:
         - name: leagueId
           in: query
-          schema: { type: string, format: uuid }
+          description: One or more leagues (repeat or comma-separate)
+          style: form
+          explode: true
+          schema: { type: array, items: { type: string, format: uuid } }
+        - name: status
+          in: query
+          description: One or more statuses (repeat or comma-separate)
+          style: form
+          explode: true
+          schema: { type: array, items: { $ref: '#/components/schemas/TournamentStatus' } }
+        - { name: year, in: query, schema: { type: integer } }
+        - { name: season, in: query, schema: { type: string } }
         - name: scope
           in: query
           description: >-
@@ -466,6 +477,19 @@ paths:
           in: query
           description: Which teams to list. Solo teams (individual entrants) are hidden by default.
           schema: { type: string, enum: [standard, solo, all], default: standard }
+        - name: scope
+          in: query
+          description: >-
+            `managed`: teams registered in a league the caller administers (every team for a
+            superadmin). `playing`: teams the caller is on a roster of, active or not. Repeat
+            or comma-separate for the union.
+          style: form
+          explode: true
+          schema: { type: array, items: { type: string, enum: [managed, playing] } }
+        - { name: tournamentId, in: query, description: Registered (not withdrawn) in this tournament, schema: { type: string, format: uuid } }
+        - { name: leagueId, in: query, description: Registered (not withdrawn) in a tournament of this league, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { type: string, enum: [active, inactive, suspended] } }
+        - { name: q, in: query, description: Name contains (case-insensitive), schema: { type: string } }
       responses:
         '200':
           description: Teams ordered by name
@@ -545,12 +569,18 @@ paths:
     get:
       tags: [Players]
       summary: List players
+      parameters:
+        - { name: tournamentId, in: query, description: On an active roster in this tournament, schema: { type: string, format: uuid } }
+        - { name: teamId, in: query, description: 'On this team''s active roster (in any tournament, or in `tournamentId` when both are given)', schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: q, in: query, description: Name contains (case-insensitive), schema: { type: string } }
       responses:
         '200':
           description: Players ordered by name
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Player' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '500': { $ref: '#/components/responses/ServerError' }
     post:
       tags: [Players]
