@@ -39,6 +39,9 @@ const SCHEMA = {
     per_series_tie: num(0),
     bonus_categories: { kind: 'strings' },
     per_bonus: num(0),
+    // Points for the team that showed up when the other forfeits (KAN-61). No default:
+    // when unset, a full match (every game and the series).
+    forfeit_win: num(0),
   },
 };
 

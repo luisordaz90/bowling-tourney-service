@@ -24,6 +24,8 @@ function fromPostgres(err) {
         : { status: 400, code: 'INVALID_REFERENCE', error: 'Referenced resource does not exist' };
     case 'P0001': // raise_exception from a trigger: a business rule
       return { status: 409, code: 'RULE_VIOLATION', error: err.message };
+    case 'BT001': // write to a completed or cancelled tournament (migration 046)
+      return { status: 409, code: 'TOURNAMENT_CLOSED', error: err.message };
     default:
       return null;
   }

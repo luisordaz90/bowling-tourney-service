@@ -400,6 +400,16 @@ paths:
         league, and every registered team's roster ready (at least `config.registration.rosterMin`
         active players and a captain); otherwise 409 `TOURNAMENT_NOT_READY` with every reason in
         `details.reasons`.
+
+        **Completing** requires every session completed or cancelled and every match played
+        (completed) or cancelled, including postponed ones, except in cancelled sessions;
+        otherwise 409 `TOURNAMENT_NOT_FINISHED` with every reason in `details.reasons`.
+        Completing freezes the final standings (`GET /api/standings` returns them from then on).
+
+        **Closed tournaments:** once completed or cancelled, the tournament's scores, matches,
+        sessions, registrations and rosters can't change: every such write gets 409
+        `TOURNAMENT_CLOSED`. That includes deleting a player who is on its roster. The
+        tournament itself can still be deleted.
       requestBody:
         required: true
         content:
@@ -525,7 +535,14 @@ paths:
     post:
       tags: [Players]
       summary: Create a player and send an Auth0 invitation
-      description: 'Permission: `player:create` (superadmin, league_admin).'
+      description: >-
+        Permission: `player:create` (superadmin, league_admin). Creates the player's Auth0
+        user (with `app_metadata.player_id`), sends the invite (Auth0's password reset
+        email) and stores the player as `invited`. If the invite request fails the player
+        isn't stored (502 `INVITE_EMAIL_FAILED`); retrying reuses the Auth0 user and its
+        `player_id`. 409 `EMAIL_TAKEN` when a player has the email; `PLAYER_EXISTS` when the
+        Auth0 user's player already exists; `AUTH0_USER_EXISTS` when someone signed up with
+        the email on their own (their player is created when they log in).
       requestBody:
         required: true
         content:
@@ -541,6 +558,37 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+
+  /api/players/{id}/invite-link:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    post:
+      tags: [Players]
+      summary: Get a password-setup link for an invited player
+      description: >-
+        Permission: `player:create` (superadmin, league_admin). For when the invite email
+        doesn't arrive: a one-off Auth0 link to set the password of the invited player's
+        account, for the admin to share by any channel. No email is sent. The link expires
+        after `INVITE_LINK_TTL_SEC` (24 hours by default) and lands on the same account and
+        `player_id` as the email. 409 `PLAYER_NOT_INVITED` once the player has logged in;
+        502 `INVITE_LINK_FAILED` when Auth0 refuses.
+      responses:
+        '201':
+          description: The link
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, expiresAt]
+                properties:
+                  url: { type: string, format: uri }
+                  expiresAt: { type: string, format: date-time }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+        '502': { $ref: '#/components/responses/BadGateway' }
 
   /api/players/{id}:
     parameters:
@@ -681,6 +729,24 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/me/history:
+    get:
+      tags: [Me]
+      summary: My record in every tournament I've played
+      description: Same as `GET /api/statistics/players/{playerId}/history` for the authenticated player.
+      parameters:
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/CursorParam'
+      responses:
+        '200':
+          description: One entry per tournament, newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlayerHistoryPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '500': { $ref: '#/components/responses/ServerError' }
 
   /api/me/matches:
@@ -1007,7 +1073,8 @@ paths:
       summary: Edit a scheduled session's name, date or notes
       description: >
         Permission: superadmin, or admin of the session's tournament's league. Only a
-        `scheduled` session can be edited (409 `SESSION_NOT_SCHEDULED`).
+        `scheduled` session can be edited (409 `SESSION_NOT_SCHEDULED`). Changing
+        `sessionDate` reschedules the session: its scheduled matches move to the new date.
       requestBody:
         required: true
         content:
@@ -1298,6 +1365,83 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
 
+  /api/matches/{matchId}/forfeit:
+    parameters:
+      - $ref: '#/components/parameters/MatchIdPath'
+    put:
+      tags: [Matches]
+      summary: Complete a match by forfeit
+      description: >-
+        Permission: `match:update` (superadmin, or admin of the match's league).
+        Completes the match for the team that showed up. It gets
+        `config.points.forfeitWin` points, not split into games and series, or a full
+        match (every game and the series) when that's unset; the forfeiting team gets
+        none. Both teams' statistics count the match as played, won or lost, with no
+        pins, and the team average leaves it out. Scores already entered stay on the
+        players' records but don't decide the match. The match counts as completed, so
+        its session can complete. Undo it with `POST /api/matches/{matchId}/reopen`.
+        400 `TEAM_NOT_IN_MATCH` when the team isn't one of the match's teams; 409
+        `MATCH_COMPLETED` or `MATCH_CANCELLED` for a match that can't be forfeited; 409
+        `TOURNAMENT_CLOSED` when its tournament is completed or cancelled.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [forfeitingTeamId]
+              properties:
+                forfeitingTeamId: { type: string, format: uuid, description: The team that didn't show up }
+      responses:
+        '200':
+          description: The completed match
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MatchDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/matches/{matchId}/postpone:
+    parameters:
+      - $ref: '#/components/parameters/MatchIdPath'
+    put:
+      tags: [Matches]
+      summary: Postpone a match to a new date
+      description: >-
+        Permission: `match:update` (superadmin, or admin of the match's league).
+        Sets the match to `postponed` with its new `matchDate`; postponing it again moves
+        the date. Scores already entered are kept. A postponed match doesn't hold its
+        session open: the session completes once every match that isn't postponed or
+        cancelled is completed. On the new date its scores complete it as usual (the
+        first one moves it to `in_progress`), and standings count it from then on. To
+        move a whole session that hasn't started, change its `sessionDate` with
+        `PUT /api/sessions/{id}`. 409 `MATCH_COMPLETED` or `MATCH_CANCELLED` for a match
+        that can't be postponed; 409 `TOURNAMENT_CLOSED` when its tournament is completed
+        or cancelled.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [matchDate]
+              properties:
+                matchDate: { type: string, format: date, description: The date the match will be played }
+      responses:
+        '200':
+          description: The postponed match
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MatchDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
   /api/matches/{matchId}/player-scores:
     parameters:
       - $ref: '#/components/parameters/MatchIdPath'
@@ -1498,6 +1642,8 @@ paths:
         Shape depends on the tournament's `rankingMethod`:
         - `points`: team standings (`PointsStanding[]`)
         - `pins`: player standings by total pins with handicap (`PinsStanding[]`)
+
+        For a completed tournament, the final standings frozen when it completed.
       parameters:
         - $ref: '#/components/parameters/TournamentIdQuery'
       responses:
@@ -1611,6 +1757,32 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PlayerHandicapHistory' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /api/statistics/players/{playerId}/history:
+    parameters:
+      - $ref: '#/components/parameters/PlayerIdPath'
+    get:
+      tags: [Standings & Statistics]
+      summary: A player's record across tournaments and seasons
+      description: >-
+        One entry per tournament the player has been on a roster for, newest first (by
+        start date): team, tier, games, average and handicap, so editions can be compared.
+        The team is the one they bowled most games for, or their roster team if they
+        didn't bowl. `placement` is their final rank (their team's in a points tournament,
+        their own by pins) once the tournament is completed, from the standings frozen at
+        completion; `null` before then. `handicap` is final once the tournament is completed.
+      parameters:
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/CursorParam'
+      responses:
+        '200':
+          description: One entry per tournament, newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlayerHistoryPage' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/ServerError' }
@@ -2340,6 +2512,11 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+    BadGateway:
+      description: An upstream service (Auth0) refused the request
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
 
   schemas:
     # ── Common ────────────────────────────────────────────────────────────────
@@ -2525,6 +2702,7 @@ components:
         perSeriesTie: { type: number, example: 0.5 }
         bonusCategories: { type: array, items: { type: string }, example: [attendance, uniform] }
         perBonus: { type: number, example: 1 }
+        forfeitWin: { type: number, description: 'Points for the team that showed up when the other forfeits; unset means a full match (every game and the series)' }
     TournamentConfig:
       type: object
       description: Tournament rule settings, grouped by area (KAN-77). Leagues hold a partial one as defaults.
@@ -3168,6 +3346,7 @@ components:
         homeTeamId: { type: string, format: uuid }
         awayTeamId: { type: string, format: uuid }
         winnerTeamId: { type: string, format: uuid, nullable: true }
+        forfeitedByTeamId: { type: string, format: uuid, nullable: true, description: 'Team that forfeited the match; null for a match decided by its scores' }
         sessionId: { type: string, format: uuid, nullable: true }
         sessionNumber: { type: integer, nullable: true }
         matchDate: { type: string, format: date, nullable: true }
@@ -3443,6 +3622,33 @@ components:
               handicapApplied: { type: integer, nullable: true, description: Per-game handicap used in this session }
               averageToDate: { type: number, description: Average over this session and every earlier one }
               handicapAfter: { type: integer, description: Handicap after this session; what the next session uses }
+    PlayerHistoryEntry:
+      type: object
+      required: [tournamentId, tournamentName, leagueId, leagueName, season, year, startDate, status, rankingMethod,
+                 teamId, teamName, category, gamesPlayed, average, handicap, placement]
+      properties:
+        tournamentId: { type: string, format: uuid }
+        tournamentName: { type: string }
+        leagueId: { type: string, format: uuid }
+        leagueName: { type: string }
+        season: { type: string, nullable: true }
+        year: { type: integer, nullable: true }
+        startDate: { type: string, format: date }
+        status: { $ref: '#/components/schemas/TournamentStatus' }
+        rankingMethod: { type: string, enum: [points, pins] }
+        teamId: { type: string, format: uuid }
+        teamName: { type: string }
+        category: { type: string, nullable: true, description: The player's tier in this tournament }
+        gamesPlayed: { type: integer }
+        average: { type: number, nullable: true, description: Scratch average; null when no games were bowled }
+        handicap: { type: integer, nullable: true, description: Current handicap; final once the tournament is completed }
+        placement: { type: integer, nullable: true, description: Final rank once the tournament is completed; null before }
+    PlayerHistoryPage:
+      type: object
+      required: [items, pagination]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/PlayerHistoryEntry' } }
+        pagination: { $ref: '#/components/schemas/Pagination' }
     MyScheduleItem:
       type: object
       required: [kind, id, tournamentId, tournamentName, sessionId, sessionNumber, date, status, team, opponent, result]
