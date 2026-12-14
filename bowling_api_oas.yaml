@@ -90,12 +90,22 @@ paths:
       parameters:
         - { name: status, in: query, schema: { $ref: '#/components/schemas/LeagueStatus' } }
         - { name: leagueType, in: query, schema: { $ref: '#/components/schemas/LeagueType' } }
+        - name: scope
+          in: query
+          description: >-
+            Narrows the list to what the caller `managed` (leagues they administer; every
+            league for a superadmin) or is `playing` in (any roster row, active or not).
+            Repeat it or comma-separate for the union. Without it, every item is returned.
+          style: form
+          explode: true
+          schema: { type: array, items: { type: string, enum: [managed, playing] } }
       responses:
         '200':
-          description: Leagues
+          description: Leagues, each with `managed` and `myParticipation` for the caller
           content:
             application/json:
-              schema: { type: array, items: { $ref: '#/components/schemas/League' } }
+              schema: { type: array, items: { $ref: '#/components/schemas/LeagueListItem' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '500': { $ref: '#/components/responses/ServerError' }
     post:
       tags: [Leagues]
@@ -341,12 +351,22 @@ paths:
         - name: leagueId
           in: query
           schema: { type: string, format: uuid }
+        - name: scope
+          in: query
+          description: >-
+            Narrows the list to what the caller `managed` (tournaments in leagues they administer;
+            every tournament for a superadmin) or is `playing` in (any roster row, active or not).
+            Repeat it or comma-separate for the union. Without it, every item is returned.
+          style: form
+          explode: true
+          schema: { type: array, items: { type: string, enum: [managed, playing] } }
       responses:
         '200':
-          description: Tournaments, newest first
+          description: Tournaments, newest first, each with `managed` and `myParticipation` for the caller
           content:
             application/json:
-              schema: { type: array, items: { $ref: '#/components/schemas/Tournament' } }
+              schema: { type: array, items: { $ref: '#/components/schemas/TournamentListItem' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '500': { $ref: '#/components/responses/ServerError' }
     post:
       tags: [Tournaments]
@@ -657,10 +677,28 @@ paths:
         '500': { $ref: '#/components/responses/ServerError' }
 
   # ── Me ──────────────────────────────────────────────────────────────────────
+  /api/me:
+    get:
+      tags: [Me]
+      summary: Who I am and what I manage
+      description: '`managedLeagues` are the leagues I''m an admin of. A superadmin manages every league, listed or not.'
+      responses:
+        '200':
+          description: Me
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
   /api/me/teams:
     get:
       tags: [Me]
-      summary: My active team memberships
+      summary: My team memberships
+      description: Active roster rows; `includeInactive=true` adds the ones I was removed from (`isActive` false).
+      parameters:
+        - { name: includeInactive, in: query, schema: { type: boolean, default: false } }
       responses:
         '200':
           description: Memberships
@@ -672,8 +710,10 @@ paths:
 
   /api/me/leagues:
     get:
-      tags: [Me]
-      summary: Leagues I currently play in
+      tags: [Deprecated]
+      deprecated: true
+      summary: 'Use GET /api/leagues?scope=playing'
+      description: Leagues where I have an active roster row. `GET /api/leagues?scope=playing` also keeps the ones I was removed from.
       responses:
         '200':
           description: Leagues
@@ -2573,6 +2613,49 @@ components:
     MatchStatus: { type: string, enum: [scheduled, in_progress, completed, cancelled, postponed] }
 
     # ── Leagues ───────────────────────────────────────────────────────────────
+    Me:
+      type: object
+      required: [player, superadmin, managedLeagues]
+      properties:
+        player:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            email: { type: string, nullable: true }
+            status: { type: string }
+        superadmin: { type: boolean }
+        managedLeagues: { type: array, items: { $ref: '#/components/schemas/LeagueRef' } }
+    LeagueRef:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    MyParticipation:
+      type: object
+      nullable: true
+      description: How the caller takes part; `null` when they have no roster row in it
+      required: [roles, isCurrent, lastPlayedOn]
+      properties:
+        roles: { type: array, items: { type: string }, description: Roster roles they have held }
+        isCurrent: { type: boolean, description: Whether any of their roster rows is active }
+        lastPlayedOn: { type: string, format: date, nullable: true, description: Date of the last session they bowled in }
+    LeagueListItem:
+      allOf:
+        - $ref: '#/components/schemas/League'
+        - type: object
+          required: [managed, myParticipation]
+          properties:
+            managed: { type: boolean, description: Whether the caller administers the league }
+            myParticipation: { $ref: '#/components/schemas/MyParticipation' }
+    TournamentListItem:
+      allOf:
+        - $ref: '#/components/schemas/Tournament'
+        - type: object
+          required: [managed, myParticipation]
+          properties:
+            managed: { type: boolean, description: Whether the caller administers the tournament's league }
+            myParticipation: { $ref: '#/components/schemas/MyParticipation' }
     League:
       type: object
       properties:

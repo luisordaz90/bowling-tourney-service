@@ -3,6 +3,7 @@ const { query, withTransaction } = require('../config/database');
 const { ConflictError, ValidationError, ForbiddenError, missingReference, notFound } = require('../utils/errors');
 const { fromApi, deepMerge, assertValid } = require('../config/tournamentConfig');
 const { toCamelCase } = require('../utils/helpers');
+const { parseScope, participationJoin, managedExpr, scopeCondition, withScopeFields } = require('../utils/scope');
 
 // League Management
 
@@ -49,31 +50,38 @@ const createLeague = async (req, res, next) => {
   }
 };
 
+// ?scope=managed|playing narrows the list; every item says whether the caller manages
+// the league and how they play in it (KAN-19, utils/scope.js).
 const getLeagues = async (req, res, next) => {
   try {
     const { status, leagueType } = req.query;
-    
-    let queryText = 'SELECT * FROM leagues WHERE 1=1';
+    const scopes = parseScope(req.query.scope);
+
     const queryParams = [];
-    let paramCounter = 1;
-    
+    const managed = managedExpr(queryParams, req.access, 'l.id');
+    const participation = participationJoin(queryParams, req.access?.playerId, 't.league_id = l.id');
+    let queryText = `SELECT l.*, ${managed} AS managed, mp.* FROM leagues l ${participation} WHERE 1=1`;
+
     if (status) {
-      queryText += ` AND status = $${paramCounter++}`;
       queryParams.push(status);
+      queryText += ` AND l.status = $${queryParams.length}`;
     } else {
       // Archived leagues are hidden unless asked for with ?status=archived (KAN-47)
-      queryText += ` AND status <> 'archived'`;
+      queryText += ` AND l.status <> 'archived'`;
     }
-    
+
     if (leagueType) {
-      queryText += ` AND league_type = $${paramCounter++}`;
       queryParams.push(leagueType);
+      queryText += ` AND l.league_type = $${queryParams.length}`;
     }
-    
-    queryText += ' ORDER BY name';
-    
+
+    const inScope = scopeCondition(scopes, managed);
+    if (inScope) queryText += ` AND ${inScope}`;
+
+    queryText += ' ORDER BY l.name';
+
     const result = await query(queryText, queryParams);
-    res.json(result.rows.map(leagueResponse));
+    res.json(result.rows.map(row => withScopeFields(row, leagueResponse)));
   } catch (error) {
     next(error);
   }

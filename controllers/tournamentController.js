@@ -1,6 +1,7 @@
 // controllers/tournamentController.js
 // Tournament CRUD operations only.
 const { query, withTransaction } = require('../config/database');
+const { parseScope, participationJoin, managedExpr, scopeCondition, withScopeFields } = require('../utils/scope');
 const { freezeStandings } = require('./statisticsController');
 const { ConflictError, ValidationError, missingReference, notFound } = require('../utils/errors');
 const { SOLO, fromApi, deepMerge, resolve, assertValid } = require('../config/tournamentConfig');
@@ -98,21 +99,31 @@ const createTournament = async (req, res, next) => {
   }
 };
 
+// ?scope=managed|playing narrows the list; every item says whether the caller manages
+// the tournament's league and how they play in it (KAN-19, utils/scope.js).
 const getAllTournaments = async (req, res, next) => {
   try {
     const { leagueId } = req.query;
-    let sql = `SELECT t.*,
-              (SELECT COUNT(*) FROM tournament_sessions ts
-               WHERE ts.tournament_id = t.id AND ts.status = 'completed')::int AS sessions_completed
-       FROM tournaments t`;
+    const scopes = parseScope(req.query.scope);
+
     const params = [];
+    const managed = managedExpr(params, req.access, 'tour.league_id');
+    const participation = participationJoin(params, req.access?.playerId, 't.id = tour.id');
+    let sql = `SELECT tour.*,
+              (SELECT COUNT(*) FROM tournament_sessions ts
+               WHERE ts.tournament_id = tour.id AND ts.status = 'completed')::int AS sessions_completed,
+              ${managed} AS managed, mp.*
+       FROM tournaments tour ${participation}
+       WHERE 1=1`;
     if (leagueId) {
       params.push(leagueId);
-      sql += ` WHERE t.league_id = $1`;
+      sql += ` AND tour.league_id = $${params.length}`;
     }
-    sql += ` ORDER BY t.created_at DESC`;
+    const inScope = scopeCondition(scopes, managed);
+    if (inScope) sql += ` AND ${inScope}`;
+    sql += ` ORDER BY tour.created_at DESC`;
     const result = await query(sql, params);
-    res.json(result.rows.map(tournamentResponse));
+    res.json(result.rows.map(row => withScopeFields(row, tournamentResponse)));
   } catch (error) {
     next(error);
   }

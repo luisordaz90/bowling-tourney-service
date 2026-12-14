@@ -8,10 +8,39 @@ const { toCamelCase } = require('../utils/helpers');
 const { parsePage, pageOf } = require('../utils/pagination');
 const { currentPlayerId: resolvePlayerId } = require('../utils/authMode');
 
+// KAN-19: who I am and what I manage. `managedLeagues` are my league_admins rows; a
+// superadmin manages every league whether or not it's listed.
+const getMe = async (req, res, next) => {
+  try {
+    const playerId = resolvePlayerId(req);
+    if (!playerId) throw new UnauthorizedError('Player identity required');
+
+    const playerResult = await query('SELECT id, name, email, status FROM players WHERE id = $1', [playerId]);
+    if (playerResult.rows.length === 0) throw notFound('Player');
+
+    const leagues = await query(
+      `SELECT l.id, l.name FROM league_admins la JOIN leagues l ON l.id = la.league_id
+       WHERE la.player_id = $1 ORDER BY l.name`,
+      [playerId]
+    );
+
+    res.json({
+      player: toCamelCase(playerResult.rows[0]),
+      superadmin: !!req.access?.superadmin,
+      managedLeagues: leagues.rows,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ?includeInactive=true adds rosters I was removed from (isActive false), so a
+// substitute who left still sees the teams they played for (KAN-19).
 const getMyTeams = async (req, res, next) => {
   try {
     const playerId = resolvePlayerId(req);
     if (!playerId) throw new UnauthorizedError('Player identity required');
+    const includeInactive = req.query.includeInactive === 'true';
 
     const result = await query(
       `SELECT t.id, t.name, t.captain_name, t.status AS team_status,
@@ -23,9 +52,9 @@ const getMyTeams = async (req, res, next) => {
        JOIN team_players tp ON t.id = tp.team_id
        JOIN tournaments tournament ON tp.tournament_id = tournament.id
        JOIN leagues l ON tournament.league_id = l.id
-       WHERE tp.player_id = $1 AND tp.is_active = true
+       WHERE tp.player_id = $1 AND (tp.is_active = true OR $2)
        ORDER BY tournament.start_date DESC, tp.joined_date DESC`,
-      [playerId]
+      [playerId, includeInactive]
     );
 
     res.json(toCamelCase(result.rows));
@@ -332,6 +361,7 @@ const getMyLeagueHistory = async (req, res, next) => {
 };
 
 module.exports = {
+  getMe,
   getMyTeams,
   getMyLeagues,
   getMyDashboard,
