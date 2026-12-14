@@ -7,6 +7,7 @@ const {
   getMyStatistics,
   getMyHandicapHistory,
   getMyHistory,
+  getMyMatches,
   getMyLeagueHistory,
 } = require('../controllers/meController');
 
@@ -16,6 +17,7 @@ router.get('/dashboard', getMyDashboard);
 router.get('/statistics', getMyStatistics);
 router.get('/statistics/handicap-history', getMyHandicapHistory);
 router.get('/history', getMyHistory);
+router.get('/matches', getMyMatches);
 router.get('/league-history', getMyLeagueHistory);
 
 module.exports = router;
