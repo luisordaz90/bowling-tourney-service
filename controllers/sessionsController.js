@@ -165,6 +165,15 @@ const updateSession = async (req, res, next) => {
         `UPDATE tournament_sessions SET ${sets.join(', ')} WHERE id = $${i} RETURNING *`,
         params
       );
+      // Rescheduling a session moves its matches with it (KAN-59). A scheduled session's
+      // matches haven't started; a postponed one keeps the date it was moved to.
+      if (sessionDate !== undefined) {
+        await client.query(
+          `UPDATE matches SET match_date = $1, updated_at = CURRENT_TIMESTAMP
+           WHERE session_id = $2 AND status = 'scheduled'`,
+          [toDateOnly(sessionDate, 'sessionDate'), req.params.id]
+        );
+      }
       return toCamelCase(result.rows[0]);
     });
     res.json(payload);

@@ -46,6 +46,46 @@ Navigate to **Applications → Applications → Create Application**.
 | Refresh Token Rotation | Enabled |
 | Refresh Token Expiration | Absolute, 2592000s (30 days) |
 
+### Bowling Tournament Service (Machine to Machine) — player invitations
+
+The service creates invited players' Auth0 users and their invite links through the
+Management API (KAN-68). It gets its own M2M application, with only the grants it
+uses, separate from the general `Auth0 Management API` app.
+
+Navigate to **Applications → Applications → Create Application → Machine to Machine**.
+
+| Setting | Value |
+|---|---|
+| Name | `Bowling Tournament Service` |
+| Authorized API | `Auth0 Management API` |
+| Grants | `read:users`, `create:users`, `create:user_tickets` — nothing else (no `update:users`, no `delete:users`) |
+
+Its client ID and secret go in `AUTH0_MGMT_CLIENT_ID` / `AUTH0_MGMT_CLIENT_SECRET`.
+A Management API call outside these grants (e.g. deleting a user) must be rejected.
+
+After switching, rotate or remove the M2M credentials stored as secrets on the
+`create_uuid` Action (log-only now), and drop grants on the old app that nothing uses.
+
+### Invite flow
+
+1. `POST /api/players` looks up the email in the DB connection (`read:users`).
+   An Auth0 user with `app_metadata.player_id` and no `players` row (a previous attempt
+   whose insert failed) is reused, with the same `player_id`. Otherwise it creates the
+   user with a new `player_id` (`create:users`).
+2. The invite is Auth0's password reset email, sent through the public
+   `/dbconnections/change_password` endpoint with `AUTH0_CLIENT_ID`: the client ID of an
+   application with the DB connection enabled (e.g. Bowling Tournament Manager). A
+   non-2xx answer fails the request (502 `INVITE_EMAIL_FAILED`) before the player is
+   stored. Auth0 answers 200 for unknown emails, so this catches configuration errors,
+   not delivery.
+3. If the email doesn't arrive, `POST /api/players/:id/invite-link` returns a
+   password-setup link for the same Auth0 user (`create:user_tickets`), valid for
+   `INVITE_LINK_TTL_SEC` (default 24 h), which the admin shares by any channel. No email is
+   sent. After setting the password it redirects to `AUTH0_INVITE_RESULT_URL` if set.
+
+Email goes through Auth0's built-in provider (testing-grade, low cap, fixed template).
+A custom provider (e.g. Amazon SES) is a follow-up.
+
 ---
 
 ## API (Resource Server)
@@ -189,10 +229,18 @@ Run this before enabling `jwtCheck` in the service.
 ```env
 AUTH0_AUDIENCE=https://bowling-tournament-api.com
 AUTH0_ISSUER_BASE_URL=https://dev-kz81v58cw0fx3buw.us.auth0.com/
+
+# Player invitations (KAN-68)
+AUTH0_DOMAIN=dev-kz81v58cw0fx3buw.us.auth0.com
+AUTH0_MGMT_CLIENT_ID=...        # Bowling Tournament Service (M2M)
+AUTH0_MGMT_CLIENT_SECRET=...
+AUTH0_CLIENT_ID=...             # an app with the DB connection enabled
+AUTH0_DB_CONNECTION=Username-Password-Authentication
+AUTH0_INVITE_RESULT_URL=        # optional: where the invite link lands after setting the password
+INVITE_LINK_TTL_SEC=86400       # optional
 ```
 
-Both are already in `.env.local`. Update `AUTH0_ISSUER_BASE_URL` when a
-production tenant is created.
+Update `AUTH0_ISSUER_BASE_URL` and `AUTH0_DOMAIN` when a production tenant is created.
 
 ---
 
@@ -202,6 +250,8 @@ production tenant is created.
 - [ ] Create the Application and configure callback/logout/origin URLs
 - [ ] Create and deploy the `Generate Player ID` Post-Registration Action
 - [ ] Create and deploy the `Stamp Player ID Claim` Post-Login Action
+- [ ] Create the `Bowling Tournament Service` M2M app with only `read:users`, `create:users`, `create:user_tickets`
+- [ ] Set the invitation env vars (`AUTH0_DOMAIN`, `AUTH0_MGMT_CLIENT_*`, `AUTH0_CLIENT_ID`)
 - [ ] Verify both Actions appear in their respective flows in the correct order
 - [ ] Enable `email` and `name` in access token claims if needed
 - [ ] Run the backfill script for any pre-existing users
