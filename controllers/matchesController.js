@@ -213,6 +213,51 @@ const forfeitMatch = async (req, res, next) => {
   }
 };
 
+// KAN-59: move a match that can't be played on its date to a new one. A postponed
+// match doesn't hold its session open; its scores complete it on the new date as usual
+// (the first one moves it to in_progress), and standings count it from then on.
+const postponeMatch = async (req, res, next) => {
+  try {
+    const matchDate = toDateOnly(req.body?.matchDate, 'matchDate');
+    if (!matchDate) {
+      throw new ValidationError('matchDate is required');
+    }
+
+    await withTransaction(async (client) => {
+      const matchResult = await client.query(
+        `SELECT m.id, m.status, m.session_id, t.status AS tournament_status
+         FROM matches m JOIN tournaments t ON t.id = m.tournament_id
+         WHERE m.id = $1
+         FOR UPDATE OF m`,
+        [req.params.matchId]
+      );
+      if (matchResult.rows.length === 0) {
+        throw notFound('Match');
+      }
+      const match = matchResult.rows[0];
+
+      if (['completed', 'cancelled'].includes(match.tournament_status)) {
+        throw new ConflictError(`A ${match.tournament_status} tournament's matches can't be postponed`, 'TOURNAMENT_CLOSED');
+      }
+      if (['completed', 'cancelled'].includes(match.status)) {
+        throw new ConflictError(`A ${match.status} match can't be postponed`, `MATCH_${match.status.toUpperCase()}`);
+      }
+
+      await client.query(
+        `UPDATE matches SET status = 'postponed', match_date = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
+        [matchDate, match.id]
+      );
+      if (match.session_id) {
+        await tryTransitionSession(client, match.session_id);
+      }
+    });
+
+    return getMatchById(req, res, next);
+  } catch (error) {
+    next(error);
+  }
+};
+
 // Returns per-player aggregated scores for a match (one object per player).
 const getPlayersMatchScore = async (req, res, next) => {
   try {
@@ -388,6 +433,7 @@ module.exports = {
   updateMatchStatus,
   reopenMatch,
   forfeitMatch,
+  postponeMatch,
   getPlayersMatchScore,
   addTeamScoreInMatch,
   getTeamsScoreInMatch,

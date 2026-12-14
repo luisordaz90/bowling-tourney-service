@@ -5,12 +5,13 @@
 const logger = require('../config/logger');
 
 /**
- * Sets match status to 'in_progress' if currently 'scheduled'.
+ * Sets match status to 'in_progress' if currently 'scheduled' or 'postponed' (a
+ * postponed match being played on its new date, KAN-59).
  */
 async function tryStartMatch(client, matchId) {
   await client.query(
     `UPDATE matches SET status = 'in_progress', updated_at = CURRENT_TIMESTAMP
-     WHERE id = $1 AND status = 'scheduled'`,
+     WHERE id = $1 AND status IN ('scheduled', 'postponed')`,
     [matchId]
   );
 }
@@ -326,7 +327,9 @@ async function reverseMatchCompletion(client, matchId) {
 /**
  * Auto-transitions session status based on its matches.
  * Only moves forward: scheduled → active → completed.
- * Never overrides 'cancelled'.
+ * Never overrides 'cancelled'. Postponed and cancelled matches don't hold the session
+ * open (KAN-59): it completes once every other match is completed, if at least one is.
+ * A postponed match played later completes on its own and counts from then on.
  */
 async function tryTransitionSession(client, sessionId) {
   const statusResult = await client.query(
@@ -340,7 +343,7 @@ async function tryTransitionSession(client, sessionId) {
 
   const matchStats = await client.query(
     `SELECT
-       COUNT(*) AS total,
+       COUNT(*) FILTER (WHERE status IN ('scheduled', 'in_progress')) AS pending,
        COUNT(*) FILTER (WHERE status = 'completed') AS completed,
        COUNT(*) FILTER (WHERE status = 'in_progress') AS in_progress
      FROM matches
@@ -348,12 +351,12 @@ async function tryTransitionSession(client, sessionId) {
     [sessionId]
   );
 
-  const { total, completed, in_progress } = matchStats.rows[0];
-  const totalNum = parseInt(total);
+  const { pending, completed, in_progress } = matchStats.rows[0];
+  const pendingNum = parseInt(pending);
   const completedNum = parseInt(completed);
   const inProgressNum = parseInt(in_progress);
 
-  if (totalNum > 0 && completedNum === totalNum) {
+  if (completedNum > 0 && pendingNum === 0) {
     await client.query(
       "UPDATE tournament_sessions SET status = 'completed' WHERE id = $1",
       [sessionId]
