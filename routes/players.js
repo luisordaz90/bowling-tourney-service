@@ -3,6 +3,7 @@ const router = express.Router();
 const authorize = require('../middleware/authorize');
 const {
   createPlayer,
+  createInviteLink,
   getPlayers,
   getPlayerById,
   updatePlayer,
@@ -18,6 +19,7 @@ router.get('/', getPlayers);
 router.get('/:id', getPlayerById);
 router.put('/:id', authorize('player:update'), updatePlayer);
 router.delete('/:id', authorize('player:delete'), deletePlayer);
+router.post('/:id/invite-link', authorize('player:create'), createInviteLink);
 
 // Deprecated -- use /api/me/* instead
 const deprecate = (replacement) => (req, res, next) => {
