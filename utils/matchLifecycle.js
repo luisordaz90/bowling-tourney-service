@@ -146,28 +146,111 @@ async function tryCompleteMatch(client, matchId, tournamentId, gamesPerSession, 
   return { matchCompleted: true, winnerTeamId };
 }
 
-async function upsertTeamStats(client, teamId, tournamentId, { won, lost, totalScore, avgScore, points, maxPtsPerMatch }) {
+// `forfeit` (0 or 1): a forfeited match counts as played, won or lost, with points, but
+// adds no pins, so the team average is over the matches actually bowled (KAN-61).
+async function upsertTeamStats(client, teamId, tournamentId, { won, lost, totalScore, avgScore, points, maxPtsPerMatch, forfeit = 0 }) {
   await client.query(
     `INSERT INTO team_statistics (team_id, tournament_id, total_matches_played, matches_won, matches_lost,
-       total_team_score, team_average, total_points)
-     VALUES ($1, $2, 1, $3, $4, $5, $6, $7)
+       total_team_score, team_average, total_points, forfeit_matches)
+     VALUES ($1, $2, 1, $3, $4, $5, $6, $7, $9)
      ON CONFLICT (team_id, tournament_id) DO UPDATE SET
        total_matches_played = team_statistics.total_matches_played + 1,
        matches_won          = team_statistics.matches_won + $3,
        matches_lost         = team_statistics.matches_lost + $4,
        total_team_score     = team_statistics.total_team_score + $5,
        total_points         = team_statistics.total_points + $7,
+       forfeit_matches      = team_statistics.forfeit_matches + $9,
        team_average         = CASE
-         WHEN (team_statistics.total_matches_played + 1) > 0
-         THEN ROUND((team_statistics.total_team_score + $5)::DECIMAL / (team_statistics.total_matches_played + 1), 2)
+         WHEN (team_statistics.total_matches_played + 1 - team_statistics.forfeit_matches - $9) > 0
+         THEN ROUND((team_statistics.total_team_score + $5)::DECIMAL
+                    / (team_statistics.total_matches_played + 1 - team_statistics.forfeit_matches - $9), 2)
          ELSE 0 END,
        points_percentage    = CASE
          WHEN (team_statistics.total_matches_played + 1) > 0
          THEN ROUND(((team_statistics.total_points + $7)::DECIMAL / ((team_statistics.total_matches_played + 1) * $8)) * 100, 2)
          ELSE 0 END,
        last_updated         = CURRENT_TIMESTAMP`,
-    [teamId, tournamentId, won, lost, totalScore, avgScore, points, maxPtsPerMatch]
+    [teamId, tournamentId, won, lost, totalScore, avgScore, points, maxPtsPerMatch, forfeit]
   );
+}
+
+/**
+ * Completes a match by forfeit (KAN-61): the team that showed up gets
+ * config.points.forfeit_win points, or a full match (every game and the series) when
+ * that's unset; the forfeiting team gets none. Both teams' statistics count the match
+ * as played with no pins. Scores already entered stay on the players' records but
+ * don't decide the match.
+ *
+ * @returns {{ winnerTeamId: string }}
+ */
+async function forfeitMatch(client, matchId, forfeitingTeamId) {
+  const matchResult = await client.query(
+    `SELECT m.home_team_id, m.away_team_id, m.tournament_id, t.config
+     FROM matches m JOIN tournaments t ON t.id = m.tournament_id
+     WHERE m.id = $1`,
+    [matchId]
+  );
+  const { home_team_id: homeTeamId, away_team_id: awayTeamId, tournament_id: tournamentId, config } = matchResult.rows[0];
+  const winnerTeamId = forfeitingTeamId === homeTeamId ? awayTeamId : homeTeamId;
+
+  const gamesPerSession = config.sessions?.games_per_session ?? 3;
+  const points = config.points ?? {};
+  // A configured forfeit_win isn't split into games and series.
+  const fullMatch = points.forfeit_win === undefined || points.forfeit_win === null;
+  const perGame = fullMatch ? (points.per_game_win ?? 1) : 0;
+  const series = fullMatch ? (points.per_series_win ?? 1) : 0;
+  const winnerTotal = fullMatch ? perGame * gamesPerSession + series : points.forfeit_win;
+  const sides = {
+    [winnerTeamId]: { gamePoints: Array(gamesPerSession).fill(perGame), series, total: winnerTotal },
+    [forfeitingTeamId]: { gamePoints: Array(gamesPerSession).fill(0), series: 0, total: 0 },
+  };
+  const home = sides[homeTeamId];
+  const away = sides[awayTeamId];
+
+  await client.query(
+    `INSERT INTO match_points (
+       match_id, home_team_id, away_team_id,
+       home_game_points, home_series_points, home_total_points,
+       away_game_points, away_series_points, away_total_points
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     ON CONFLICT (match_id) DO UPDATE SET
+       home_game_points   = EXCLUDED.home_game_points,
+       home_series_points = EXCLUDED.home_series_points,
+       home_total_points  = EXCLUDED.home_total_points,
+       away_game_points   = EXCLUDED.away_game_points,
+       away_series_points = EXCLUDED.away_series_points,
+       away_total_points  = EXCLUDED.away_total_points,
+       calculated_at      = CURRENT_TIMESTAMP`,
+    [
+      matchId, homeTeamId, awayTeamId,
+      JSON.stringify(home.gamePoints), home.series, home.total,
+      JSON.stringify(away.gamePoints), away.series, away.total,
+    ]
+  );
+
+  await client.query(
+    `UPDATE matches SET status = 'completed', winner_team_id = $1, forfeited_by_team_id = $2,
+       updated_at = CURRENT_TIMESTAMP
+     WHERE id = $3`,
+    [winnerTeamId, forfeitingTeamId, matchId]
+  );
+
+  const maxPtsPerMatch = gamesPerSession + 1;
+  for (const teamId of [winnerTeamId, forfeitingTeamId]) {
+    const won = teamId === winnerTeamId;
+    await upsertTeamStats(client, teamId, tournamentId, {
+      won: won ? 1 : 0,
+      lost: won ? 0 : 1,
+      totalScore: 0,
+      avgScore: 0,
+      points: sides[teamId].total,
+      maxPtsPerMatch,
+      forfeit: 1,
+    });
+  }
+
+  return { winnerTeamId };
 }
 
 /**
@@ -180,7 +263,7 @@ async function upsertTeamStats(client, teamId, tournamentId, { won, lost, totalS
  */
 async function reverseMatchCompletion(client, matchId) {
   const mpResult = await client.query(
-    `SELECT mp.*, m.tournament_id, m.winner_team_id,
+    `SELECT mp.*, m.tournament_id, m.winner_team_id, m.forfeited_by_team_id,
             (t.config #>> '{sessions,games_per_session}')::int AS games_per_session
      FROM match_points mp
      JOIN matches m ON m.id = mp.match_id
@@ -197,12 +280,17 @@ async function reverseMatchCompletion(client, matchId) {
     [mp.away_team_id, mp.away_total_points, mp.winner_team_id === mp.away_team_id, mp.winner_team_id === mp.home_team_id],
   ];
 
+  // A forfeit added no pins (KAN-61), whatever scores the match holds.
+  const forfeit = mp.forfeited_by_team_id ? 1 : 0;
+
   for (const [teamId, points, won, lost] of sides) {
     const scoreResult = await client.query(
       'SELECT COALESCE(SUM(score), 0)::INTEGER AS total FROM scores WHERE match_id = $1 AND team_id = $2',
       [matchId, teamId]
     );
-    // Average and points percentage are recomputed over the remaining matches.
+    const pins = forfeit ? 0 : scoreResult.rows[0].total;
+    // Average and points percentage are recomputed over the remaining matches; the
+    // average only over those actually bowled.
     await client.query(
       `UPDATE team_statistics
        SET total_matches_played = GREATEST(0, total_matches_played - 1),
@@ -210,8 +298,9 @@ async function reverseMatchCompletion(client, matchId) {
            matches_lost     = GREATEST(0, matches_lost - $4),
            total_team_score = GREATEST(0, total_team_score - $5),
            total_points     = GREATEST(0, total_points - $6),
-           team_average     = CASE WHEN total_matches_played > 1
-             THEN ROUND((total_team_score - $5)::DECIMAL / (total_matches_played - 1), 2)
+           forfeit_matches  = GREATEST(0, forfeit_matches - $8),
+           team_average     = CASE WHEN (total_matches_played - 1 - (forfeit_matches - $8)) > 0
+             THEN ROUND((total_team_score - $5)::DECIMAL / (total_matches_played - 1 - (forfeit_matches - $8)), 2)
              ELSE 0 END,
            points_percentage = CASE WHEN total_matches_played > 1
              THEN ROUND(((total_points - $6)::DECIMAL / ((total_matches_played - 1) * $7)) * 100, 2)
@@ -219,13 +308,14 @@ async function reverseMatchCompletion(client, matchId) {
            last_updated     = CURRENT_TIMESTAMP
        WHERE team_id = $1 AND tournament_id = $2`,
       [teamId, mp.tournament_id, won ? 1 : 0, lost ? 1 : 0,
-       scoreResult.rows[0].total, points, maxPtsPerMatch]
+       pins, points, maxPtsPerMatch, forfeit]
     );
   }
 
   await client.query('DELETE FROM match_points WHERE match_id = $1', [matchId]);
   await client.query(
-    `UPDATE matches SET status = 'in_progress', winner_team_id = NULL, updated_at = CURRENT_TIMESTAMP
+    `UPDATE matches SET status = 'in_progress', winner_team_id = NULL, forfeited_by_team_id = NULL,
+       updated_at = CURRENT_TIMESTAMP
      WHERE id = $1`,
     [matchId]
   );
@@ -403,6 +493,7 @@ async function recalculateSessionHandicaps(client, sessionId) {
 module.exports = {
   tryStartMatch,
   tryCompleteMatch,
+  forfeitMatch,
   reverseMatchCompletion,
   tryTransitionSession,
   recalculateSessionHandicaps,

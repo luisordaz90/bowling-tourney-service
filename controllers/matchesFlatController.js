@@ -38,4 +38,5 @@ module.exports = {
   getMatchById: matchesController.getMatchById,
   updateMatchStatus: matchesController.updateMatchStatus,
   reopenMatch: matchesController.reopenMatch,
+  forfeitMatch: matchesController.forfeitMatch,
 };
