@@ -47,6 +47,8 @@ describe('Allowed transitions', () => {
   ])('%s → %s', async (from, to) => {
     const { id } = await tournament();
     if (from !== 'draft') await force(id, from);
+    // Completing needs every session finished (KAN-50); this fixture has nothing to play.
+    if (to === 'completed') await query("UPDATE tournament_sessions SET status = 'cancelled' WHERE tournament_id = $1", [id]);
     const res = await setStatus(id, to);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body.status).toBe(to);
